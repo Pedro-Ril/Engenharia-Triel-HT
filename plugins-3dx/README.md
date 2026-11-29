@@ -170,6 +170,8 @@ assíncrona, comprimida, acima de `maxBytes` ou fora do formato: sai como veio. 
 | `GET /webapps/AdvancedView/AdvancedView.js` | Sai como veio + um carregador fixo de ~400 bytes no fim (ETag com `-trielN`, sem 304/Range para emendar) |
 | `GET /webapps/TrielAdvancedDuplicate/miniatura.js` | Sem cache. Em Ativo com `miniatura` marcado: o código do balão (`resources/META-INF/triel-advanced-duplicate/miniatura.js`); senão, script vazio |
 | `GET /webapps/TrielAdvancedDuplicate/evento?v=&m=` | Falha vista no navegador → evento "aviso" no Portal (até 3 por janela, 50 por dia por nó) |
+| `GET /webapps/TrielAdvancedDuplicate/orientacao?pid=` | (0.4.0) `{"girar":true}` se o item é montagem SOLIDWORKS (`VPMReference` com `from[VPMInstance]` e `to[XCADItem]`); consulta só de leitura, guardada por item no nó |
+| `POST /webapps/TrielAdvancedDuplicate/descricoes` | (0.4.0) corpo = physicalids; devolve `{physicalid: descrição}`; só para usuário logado (sem sessão: 401), leitura com o contexto de sistema (a sessão vem sem contexto de segurança e não enxerga o VPLM); lotes de 200 por `temp query ... physicalid matchlist` |
 
 - Em `/webapps/*` o `BypassAuthFilter` da Dassault repassa o pedido com `forward`; por isso o mapeamento do `web-fragment.xml` tem `FORWARD`.
 - O `AdvancedView.js` fica em cache por 7 dias no **navegador** de cada usuário (`StaticContentCachingFilter2` no web.xml).
@@ -184,7 +186,20 @@ assíncrona, comprimida, acima de `maxBytes` ou fora do formato: sai como veio. 
 - O balão roda dentro de try/catch: qualquer erro esconde o balão e a janela segue a da Dassault. Só age na grade
   `.assemblyTreeListContainer` com `wux-identifier="duplicate"`, coluna 0 (Título), e acha o item por `getCellInfosFromHtmlElement`
   (`nodeModel.options.physicalId`). Endereço do 3DSpace via `i3DXCompassServices`.
-- Parâmetros: `miniatura` (padrão **desmarcado**), `miniaturaAtrasoMs` (350), `miniaturaLargura` (200 px), `miniaturaTimeoutMs` (5000).
+- **Montagem SOLIDWORKS gira (0.4.0).** O lote PLMThumbnailBuilder da Dassault grava a imagem da montagem com o eixo Z para
+  cima ("em pé"); o 3DPlay mostra a mesma montagem com o Y para cima. As duas são vistas isométricas do mesmo ponto, então
+  girar a imagem −120° no plano deixa igual ao 3DPlay (conferido em 29/11/2026 com 289999, 309949 e 73938; a peça 49317 já
+  sai certa). O balão gira e reenquadra num canvas (recorta o fundo branco quando o FCS libera a leitura dos pixels; senão
+  enquadra a imagem girada inteira). A imagem gravada no 3DX não muda: o arquivo fica no store de streams (`plmx`, formato
+  `6`, com checksum) e só o lote/serviço interno da Dassault grava ali — telas da Dassault continuam mostrando em pé.
+- **Janela maior e coluna Descrição (0.4.0).** A janela é um painel modal do widget (`.command_dialog.dupDlg`, não um
+  WUX Dialog) com `width/height/max-*` fixos no `style` e o `.modal-body` com altura fixa calculada na abertura. O script
+  muda os dois para `janelaLarguraPct`×`janelaAlturaPct` **do widget** (98×95; 0 = não mexe), mantendo a folga do título e
+  dos botões, e refaz quando o widget muda de tamanho. A janela não sai do widget (iframe): maximizando o widget ela fica
+  maior. Com a estrutura carregada, pede as descrições (`attribute[PLMEntity.V_description]`) numa ida só e inclui a coluna
+  `trielDescricao` logo depois do Título (`dgv.columns = [...]` + `setAttribute` em lote com `prepareUpdate/pushUpdate`).
+  A descrição não vem na resposta do expand (a janela não pede esse atributo). Falha = janela como a da Dassault.
+- Parâmetros: `miniatura` (padrão **desmarcado**), `miniaturaAtrasoMs` (350), `miniaturaLargura` (200 px), `miniaturaTimeoutMs` (5000), `miniaturaNaoGirar` (padrão desmarcado = gira as montagens), `janelaLarguraPct` (98), `janelaAlturaPct` (95), `janelaSemDescricao` (padrão desmarcado = mostra a coluna).
 - Autoteste: `ExpandResponse#fromResultAsJSON`, `INode#getDefaultAction`, `CompareWebService#fetchThumbnailUrl` e os trechos do
   `AdvancedView.js` (`UI_MARKERS` para a ação inicial, `THUMB_MARKERS` para a miniatura; faltando, só a parte afetada fica de fora).
 

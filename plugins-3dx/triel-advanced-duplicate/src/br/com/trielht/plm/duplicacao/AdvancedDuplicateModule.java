@@ -16,13 +16,17 @@ import java.util.List;
  *
  * Miniatura (0.3.0): passando o mouse no Titulo de uma linha aparece a miniatura do item (ver ThumbnailUi).
  *
+ * Montagem SOLIDWORKS (0.4.0): a imagem gravada pelo lote da Dassault sai com o eixo Z para cima; o balao a mostra
+ * girada -120 graus, como o 3DPlay (ver ThumbnailUi.orientation). Janela maior e coluna Descricao (0.4.0): feitas
+ * pelo mesmo script do balao, com as descricoes lidas pelo usuario logado (ThumbnailUi.descriptions).
+ *
  * Parametros (Portal): acaoPrincipal, acaoFilhos, maxBytes, amostrasPorDia, miniatura, miniaturaAtrasoMs,
- * miniaturaLargura, miniaturaTimeoutMs.
+ * miniaturaLargura, miniaturaTimeoutMs, miniaturaNaoGirar, janelaLarguraPct, janelaAlturaPct, janelaSemDescricao.
  */
 public class AdvancedDuplicateModule implements PluginModule {
 
     public static final String KEY = "advanced-duplicate";
-    public static final String VERSION = "0.3.0";
+    public static final String VERSION = "0.4.0";
 
     @Override
     public String key() {
@@ -98,6 +102,11 @@ public class AdvancedDuplicateModule implements PluginModule {
     @Override
     public List<Release> releases() {
         return List.of(
+                Release.of("0.4.0", "2026-11-29", "Janela de Duplicação avançada maior (98% x 95% do widget) e com a "
+                        + "coluna Descrição no fim da grade. Miniatura de montagem SOLIDWORKS na posição do 3DPlay: a "
+                        + "imagem que o lote da Dassault grava sai \"em pé\" (eixo Z para cima); no balão ela aparece "
+                        + "girada. Peças não giram. Tudo configurável no Portal (janelaLarguraPct, janelaAlturaPct, "
+                        + "janelaSemDescricao, miniaturaNaoGirar)."),
                 Release.of("0.3.0", "2026-11-27", "Miniatura na Duplicação avançada: passando o mouse no título de "
                         + "uma linha aparece a imagem do item (serviço de miniatura da própria Dassault). Só em Ativo; "
                         + "chega a cada navegador quando o cache da janela renovar (até 7 dias, ou Ctrl+F5). Qualquer "
