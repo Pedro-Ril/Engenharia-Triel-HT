@@ -87,6 +87,15 @@ const CAMPOS: Record<string, CampoParametro[]> = {
     { nome: "miniaturaAtrasoMs", tipo: "numero", label: "Espera antes de mostrar a miniatura (ms)" },
     { nome: "miniaturaLargura", tipo: "numero", label: "Largura máxima da miniatura (px)" },
     { nome: "miniaturaTimeoutMs", tipo: "numero", label: "Tempo máximo do serviço de miniatura (ms)" },
+    {
+      nome: "miniaturaNaoGirar",
+      tipo: "booleano",
+      label: "Não girar a miniatura das montagens SOLIDWORKS",
+      dica: "Desmarcado: a montagem aparece na posição do 3DPlay (a imagem do 3DX sai em pé)",
+    },
+    { nome: "janelaLarguraPct", tipo: "numero", label: "Largura da janela (% do widget)", dica: "Padrão 98; 0 = tamanho da Dassault" },
+    { nome: "janelaAlturaPct", tipo: "numero", label: "Altura da janela (% do widget)", dica: "Padrão 95; 0 = tamanho da Dassault" },
+    { nome: "janelaSemDescricao", tipo: "booleano", label: "Não mostrar a coluna Descrição na janela" },
   ],
   "thumbnail-discovery": [
     { nome: "intervaloMin", tipo: "numero", label: "Intervalo da busca (min)", dica: "Itens alterados desde a busca anterior" },

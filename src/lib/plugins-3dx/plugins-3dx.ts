@@ -91,6 +91,10 @@ export const PARAMETROS_PLUGIN: Record<
     miniaturaAtrasoMs: { tipo: "numero", label: "Espera antes de mostrar a miniatura (ms)", min: 0, max: 3000 },
     miniaturaLargura: { tipo: "numero", label: "Largura máxima da miniatura (px)", min: 80, max: 600 },
     miniaturaTimeoutMs: { tipo: "numero", label: "Tempo máximo do serviço de miniatura (ms)", min: 500, max: 30000 },
+    miniaturaNaoGirar: { tipo: "booleano", label: "Não girar a miniatura das montagens SOLIDWORKS" },
+    janelaLarguraPct: { tipo: "numero", label: "Largura da janela (% do widget)", min: 0, max: 100 },
+    janelaAlturaPct: { tipo: "numero", label: "Altura da janela (% do widget)", min: 0, max: 100 },
+    janelaSemDescricao: { tipo: "booleano", label: "Não mostrar a coluna Descrição na janela" },
   },
   "thumbnail-discovery": {
     papel: { tipo: "texto", label: "Contexto de segurança" },
