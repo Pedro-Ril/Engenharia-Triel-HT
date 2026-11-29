@@ -313,10 +313,20 @@
                 if (!map) return;
                 var now = dgv.columns || cols;
                 for (var j = 0; j < now.length; j++) if (now[j] && now[j].dataIndex === "trielDescricao") return;
-                /* logo depois do Titulo (coluna "tree"); sem ela, no fim */
+                /*
+                 * logo depois do Titulo (coluna "tree"); sem ela, no fim. O Titulo vem com largura "auto" (fica com a
+                 * sobra da grade, calculada quando as colunas mudam): com a janela ja grande ele ocupava quase tudo.
+                 * Por isso o Titulo fica com largura fixa e a sobra vai para a Descricao.
+                 */
                 var nc = now.slice(), at = nc.length;
-                for (var k = 0; k < nc.length; k++) if (nc[k] && nc[k].dataIndex === "tree") { at = k + 1; break; }
-                nc.splice(at, 0, { text: "Descrição", dataIndex: "trielDescricao", width: 340, sortableFlag: true,
+                for (var k = 0; k < nc.length; k++) {
+                    if (nc[k] && nc[k].dataIndex === "tree") {
+                        at = k + 1;
+                        if (nc[k].width === "auto" || !(nc[k].width > 0)) nc[k].width = 260;
+                        break;
+                    }
+                }
+                nc.splice(at, 0, { text: "Descrição", dataIndex: "trielDescricao", width: "auto", sortableFlag: true,
                     editableFlag: false, typeRepresentation: "string" });
                 dgv.columns = nc;
                 td.prepareUpdate();
