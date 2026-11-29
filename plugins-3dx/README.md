@@ -12,6 +12,8 @@ administrar fica em **Administração → Plugins 3DX**.
 | `TrielMaturityState.jar` | `triel-maturity-state/` | `maturity-state`: filtro web (próprio `web-fragment.xml`) na busca `dseng:EngItem/search` e na estrutura `cvservlet/zonequeries` que o integrador do SOLIDWORKS lê: o estado de maturidade de cada objeto é conferido no **banco** (o índice de busca atrasa até ~1,5 min) e, em Ativo, só esse campo é trocado. Em Simulação só registra divergências e custo; qualquer problema devolve a resposta como veio |
 | `TrielIefCheckin.jar` + `WEB-INF/classes` | `triel-ief-checkin/` | `ief-checkin`: correção do salvamento pelo conector CAD. A classe da Dassault `ENOIEFCheckinHandler` corrigida (gerada do `ENOIEFCmdHandlers.jar` pelo `build.sh`) e o `IefCheckinGuard` ficam em `WEB-INF/classes`; o jar só traz o modo do Portal, o resumo, o registro dos salvamentos com erro e o autoteste. Ver a seção própria abaixo |
 | `TrielAdvancedDuplicate.jar` | `triel-advanced-duplicate/` | `advanced-duplicate`: janela de Duplicação avançada. Filtro web na estrutura (`lifecycle/expand/federated`): o item principal já vem como "Duplicar com Desenhos" e os demais como "Reutilizar". Miniatura do item ao passar o mouse no título (0.3.0). Ver a seção própria abaixo |
+| `TrielThumbnail.jar` | `triel-thumbnail/` | `thumbnail-discovery` ("Miniaturas: busca"): acha os itens SOLIDWORKS (última revisão) sem miniatura e coloca na fila do gerador. Ver a seção própria abaixo |
+| `TrielThumbnailAgent` (Windows) | `triel-thumbnail-agent/` | `thumbnail-builder` ("Miniaturas: gerador"): agente no servidor do app 3DEXPERIENCE (TUMBSERVER01, 192.168.0.216) que gera as miniaturas da fila pelo PLMThumbnailBuilder da Dassault. Não vai no 3DSpace |
 
 `triel-visualizacao/` é outra coisa: o script que aplica o padrão de visualização do "Abrir com" (3DPlay/3D Navigate). Não é plugin.
 
@@ -187,3 +189,49 @@ assíncrona, comprimida, acima de `maxBytes` ou fora do formato: sai como veio. 
   `AdvancedView.js` (`UI_MARKERS` para a ação inicial, `THUMB_MARKERS` para a miniatura; faltando, só a parte afetada fica de fora).
 
 Migração `db/schema/0181_plugins_3dx_advanced_duplicate.sql` (TESTE nasce em Simulação, PRODUCAO em Desligado).
+
+## Miniaturas: thumbnail-discovery + thumbnail-builder
+
+Refeito no padrão do Portal a partir do 3DXThumbnailGenerator da SKA (`\\TUMBSERVER01\App\SKA`, IP 192.168.0.216, só executável). As peças
+já ganham miniatura pelo próprio 3DX; as montagens SOLIDWORKS dependem deste lote.
+
+**Regra "tem miniatura"** (a mesma do serviço da Dassault `CompareWebService#fetchThumbnailUrl`): existe um
+`PLMDerivedObjRepresentation` com o `physicalid` do item ou do `3DShape` ligado a ele (`from[VPMRepInstance]`).
+
+**thumbnail-discovery** (`TrielThumbnail.jar`, no 3DSpace):
+- a cada `intervaloMin` busca `VPMReference` alterados desde a busca anterior (30 min de folga; na subida do nó, as
+  últimas `recuperarHoras`), `revision == last` e `to[XCADItem]` (CAD externo) quando `origem` não está vazio;
+- separa os sem miniatura e enfileira um trabalho para `thumbnail-builder` (`chave_dedup = thumb:<physicalid>:<modified>`);
+  o que o gerador já tentou nas últimas 24 h não volta; se ele concluiu e a miniatura não apareceu, vira item
+  "nao_confirmada";
+- com dois nós, só o primeiro (por nome) com heartbeat recente busca; buscas sem nada novo não viram execução (log do
+  3DSpace + resumo por hora nos eventos);
+- **Carga antiga** (Portal → Ações): trabalho `{"acao":"carga_antiga","de","ate","maxItens"}`, mesma busca dia a dia,
+  gatilho `carga_antiga` (o gerador atende depois dos novos). "Cancelar pendentes" no mesmo cartão cancela de uma vez
+  os itens da carga que ainda esperam no gerador e as buscas de carga que não começaram (a busca em andamento termina);
+- **Gerar miniatura de um item** (0.1.5; Portal → Ações → Reprocessar um item → "Miniatura (gerar de novo)"): trabalho
+  `{"acao":"gerar","nome":"prd-..."}`; acha a última revisão pelo nome (PLM_ExternalID), sem filtro de origem, e manda
+  para o gerador com gatilho `manual` mesmo que já tenha miniatura (para refazer uma errada) e sem olhar as tentativas
+  das últimas 24 h;
+- Simulação: registra o que enfileiraria; gerador Desligado: não enfileira.
+
+**thumbnail-builder** (agente Java no Windows, `triel-thumbnail-agent/`):
+- o 3DSpace nunca pega esses trabalhos (a fila do núcleo só entrega trabalhos dos plugins carregados no nó);
+- pega `loteTamanho` itens (`READPAST`), monta o XML a partir do modelo do PLMThumbnailBuilder do ambiente (o mesmo da
+  SKA: só troca `PLM1SelectObjID` por um `PLM1SelectObj` por item, o `CachePath` e o `targetDir`; conferido idêntico ao
+  XML que a SKA gera) e roda `CATBatchStarter -input <xml> -output <saida> -allow_visu`;
+- resultado por item pelo relatório `<titulo><revisao>.htm` do lote; tempo esgotado ou erro: volta para a fila (3
+  tentativas); nunca roda junto com outro CATBatch (ex.: o app da SKA);
+- heartbeat, autoteste (CATBatchStarter, modelo XML com os trechos esperados, pasta de trabalho), notas de versão e
+  eventos nas mesmas tabelas dos plugins (`core_versao = "agente"`);
+- Simulação: monta o XML e registra (execução "ignorada"), sem CATBatch;
+- Visão geral do Portal: ritmo das últimas 24 h (lote = trabalhos do mesmo nó com o mesmo `iniciado_em`; itens/h pela
+  soma da duração dos lotes + `pausaEntreLotesSeg`) e a previsão de quando a fila atual acaba.
+
+**Compilar e instalar o agente:** `sh triel-thumbnail-agent/build-agente.sh <mssql-jdbc-12.8.1.jre11.jar>` num Windows com
+JDK 21 (gera `out/TrielThumbnailAgent/` com runtime próprio via `jlink`) e seguir `dist/LEIA-ME.txt` (pasta por ambiente,
+`agente.properties` com a senha do banco só no servidor, modelo XML + `Parameters.dtd` da SKA, tarefa agendada no logon do
+usuário do app 3DEXPERIENCE). Testes: `tool/LoteTest.java` (14).
+
+Migração `db/schema/0182_plugins_3dx_miniaturas.sql` (os dois plugins; gatilhos `descoberta` e `carga_antiga`; TESTE em
+Simulação, PRODUCAO em Desligado).

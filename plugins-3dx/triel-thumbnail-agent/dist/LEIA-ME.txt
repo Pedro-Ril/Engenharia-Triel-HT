@@ -1,0 +1,42 @@
+AGENTE DE MINIATURAS TRIEL (plugin "thumbnail-builder" do Portal)
+=================================================================
+
+O que faz: pega da fila do Portal os itens que o plugin "Miniaturas: busca" achou sem miniatura e gera a miniatura
+pelo lote PLMThumbnailBuilder da Dassault (CATBatchStarter do app 3DEXPERIENCE desta maquina), no mesmo formato do
+3DXThumbnailGenerator da SKA. Modo, parametros, fila, resultado e saude: Portal > Administracao > Plugins 3DX.
+
+Requisitos nesta maquina
+- App 3DEXPERIENCE (B428 / R2026x) com o CATBatchStarter e o modelo XML do PLMThumbnailBuilder do ambiente
+  (o mesmo que o app da SKA usa: PLMThumbnailbuilder_TrielDEV.xml ou _TrielPROD.xml, mais o Parameters.dtd).
+- Acesso ao banco do Portal (192.168.0.22, porta 1433).
+- Rodar na sessao do usuario Windows do app 3DEXPERIENCE (hoje: admintrador), conectado: o lote desenha a miniatura.
+- Nao rodar na mesma maquina que o app da SKA (TUMBSERVER e da SKA; o agente fica no TUMBSERVER01).
+- Java: nao precisa; vai junto, na pasta runtime.
+
+Instalacao (uma pasta por ambiente; ex.: C:\App\Triel\Miniaturas-Teste)
+1. Copiar esta pasta inteira para o servidor.
+2. Copiar para dentro dela o modelo XML do ambiente e o Parameters.dtd (da pasta do app da SKA).
+3. Copiar agente.properties.example para agente.properties e preencher (ambiente, db.senha, modeloXml).
+   O arquivo tem a senha do banco: fica so nesta maquina.
+4. Teste no console, com o usuario do app 3DEXPERIENCE:  agente.cmd
+   - deve aparecer "TrielThumbnailAgent ... (TESTE, no ...)" e o no aparece no Portal em ate 1 minuto, com autoteste;
+   - para parar (de outro console): agente.cmd --parar
+5. Subir sozinho no logon (Prompt/PowerShell "Executar como administrador", com o mesmo usuario):  agente.cmd --instalar
+   - cria a tarefa "Triel\Miniaturas <pasta>": sobe no logon, so com o usuario conectado, sem segunda instancia;
+   - depois de reiniciar a maquina, o agente so volta quando esse usuario entrar (o desenho precisa da sessao dele).
+     Para voltar sem ninguem entrar, configure o logon automatico desse usuario no Windows (decisao da TI).
+
+Operacao
+- O agente.cmd mantem o agente de pe: se o Java cair, reinicia em 30 s (registro em logs\reinicios.log).
+- Antes de cada lote e no autoteste (Portal > Plugins 3DX > saude do no) o agente confere:
+  app da SKA ativo NESTA maquina (nao roda lote: ela se encerra se vir outro CATBatch), tarefa agendada da SKA
+  habilitada nesta maquina (aviso), outro CATBatch rodando, sessao grafica (sessao 0/servico nao desenha; RDP e aviso),
+  espaco em disco, CATBatchStarter, modelo XML e pasta de trabalho.
+- Queda do app 3DEXPERIENCE, licenca ou conexao no meio do lote: os itens voltam para a fila e o agente pausa
+  (5, 10, 20, 40 e 60 min seguidos), com erro no Portal; um lote bom zera a pausa.
+- Modo no Portal: Desligado (so da sinal de vida) / Simulacao (monta o XML do lote, sem chamar o CATBatch) / Ativo.
+- Nunca roda junto com outro CATBatch (ex.: o app da SKA): espera ele terminar.
+- Lotes em trabalho\lotes\ (XML, saida do CATBatch, console.log); apagados depois de diasGuardarLotes (Portal).
+- Log em logs\agente-AAAAMMDD.log.
+- Parar com seguranca: agente.cmd --parar (termina o lote em andamento e sai).
+- Se o agente cair no meio de um lote, os itens voltam para a fila sozinhos (ate 3 tentativas).

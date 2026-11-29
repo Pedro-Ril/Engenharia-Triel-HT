@@ -55,3 +55,6 @@ Gerador_Assinaturas
 
 # worker do pdf.js copiado de node_modules (ver scripts/copiar-pdfjs-worker.mjs)
 /public/pdfjs/
+
+# pacote do agente de miniaturas (gerado por build-agente.sh; tem runtime Java)
+/plugins-3dx/triel-thumbnail-agent/out/

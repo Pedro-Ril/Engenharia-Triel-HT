@@ -1,0 +1,24 @@
+# Agente de miniaturas Triel (thumbnail-builder) -- copiar para agente.properties na mesma pasta e preencher.
+# Fica so neste servidor (tem a senha do banco): nao copiar para outro lugar nem versionar.
+
+# TESTE (dev-plm) ou PRODUCAO: qual configuracao do Portal e qual fila o agente atende
+ambiente=TESTE
+
+# Banco do Portal (mesmo login dos plugins do 3DSpace: triel_3dx_plugins)
+db.url=jdbc:sqlserver://192.168.0.22:1433;databaseName=PortalTrielHT;encrypt=true;trustServerCertificate=true
+db.usuario=triel_3dx_plugins
+db.senha=
+
+# App 3DEXPERIENCE deste servidor
+catbatch=C:\\Program Files\\Dassault Systemes\\B428\\win_b64\\code\\bin\\CATBatchStarter.exe
+
+# Modelo do PLMThumbnailBuilder do ambiente (gerado pelo app 3DEXPERIENCE; o mesmo que o app da SKA usa).
+# Caminho relativo a esta pasta ou absoluto. TESTE: o _TrielDEV; PRODUCAO: o _TrielPROD.
+modeloXml=PLMThumbnailbuilder_TrielDEV.xml
+
+# Pasta dos lotes (XML, saida do CATBatch); relativa a esta pasta ou absoluta
+pastaTrabalho=trabalho
+
+# Nome no Portal (opcional; padrao maquina:pasta)
+# Recomendado: nome fixo, para o no do Portal nao mudar se a maquina for renomeada
+#no=MINIATURAS-TESTE
