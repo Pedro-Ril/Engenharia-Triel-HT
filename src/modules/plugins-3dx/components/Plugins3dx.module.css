@@ -532,6 +532,32 @@
   justify-content: start;
 }
 
+.formCargaAntiga {
+  grid-template-columns: minmax(0, 200px) minmax(0, 170px) minmax(0, 170px) minmax(0, 200px) auto;
+  justify-content: start;
+}
+
+/* Abaixo do formulário da carga antiga: quanto ainda espera na fila + cancelar em massa. */
+.linhaCargaPendente {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+
+/* Ritmo do gerador de miniaturas (abaixo das estatísticas do card). */
+.linhaRitmo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-soft);
+  font-size: 0.875rem;
+}
+
 /* Campo que ocupa a linha inteira do FormGrid (valor longo, ex.: contexto de segurança). */
 .campoLargo {
   grid-column: 1 / -1;
@@ -547,7 +573,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .formVarredura {
+  .formVarredura,
+  .formCargaAntiga {
     grid-template-columns: minmax(0, 1fr);
     justify-content: stretch;
   }

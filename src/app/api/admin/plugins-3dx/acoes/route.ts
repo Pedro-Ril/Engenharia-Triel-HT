@@ -10,6 +10,17 @@ import type { AcaoManual3dx } from "@/modules/plugins-3dx/types/plugins3dx.types
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/* Data AAAA-MM-DD válida (o plugin de miniaturas busca dia a dia nesse período). */
+function dataIso(valor: unknown, rotulo: string): string {
+  const texto = requiredText(valor, rotulo, 10);
+  const instante = Date.parse(`${texto}T00:00:00Z`);
+  /* ida e volta: 2026-02-30 vira 2026-03-02 no JavaScript e é recusada aqui */
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(texto) || Number.isNaN(instante) || new Date(instante).toISOString().slice(0, 10) !== texto) {
+    throw new ValidationError(`${rotulo} inválida (use AAAA-MM-DD).`);
+  }
+  return texto;
+}
+
 /*
  * Ação manual: vira um trabalho 'pendente' na mesma fila dos plugins (portal_3dx_plugins_execucoes); o próximo nó
  * livre do 3DSpace pega em segundos. Substitui a página JSP temporária que existia no servidor de teste.
@@ -35,6 +46,17 @@ async function handlePOST(request: Request) {
       body.acao === "reprocessar"
     ) {
       acao = { ambiente, plugin: body.plugin, acao: "reprocessar", nome: requiredText(body.nome, "nome", 200) };
+    } else if (body.plugin === "thumbnail-discovery" && body.acao === "gerar") {
+      acao = { ambiente, plugin: "thumbnail-discovery", acao: "gerar", nome: requiredText(body.nome, "nome", 200) };
+    } else if (body.plugin === "thumbnail-discovery" && body.acao === "carga_antiga") {
+      const de = dataIso(body.de, "Data inicial");
+      const ate = dataIso(body.ate, "Data final");
+      if (ate < de) throw new ValidationError("A data final não pode ser antes da inicial.");
+      const dias = (Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000 + 1;
+      if (dias > 366) throw new ValidationError("Período de no máximo 1 ano por carga (faça em partes).");
+      const maxItens = optionalInteger(body.maxItens, "maxItens", 5000);
+      if (maxItens < 1 || maxItens > 20000) throw new ValidationError("O limite de itens deve estar entre 1 e 20.000.");
+      acao = { ambiente, plugin: "thumbnail-discovery", acao: "carga_antiga", de, ate, maxItens };
     } else {
       throw new ValidationError("Ação inválida.");
     }

@@ -7,6 +7,7 @@ import { registrarLog } from "@/lib/monitoramento/logs";
 import type {
   AcaoManual3dx,
   Ambiente3dx,
+  CargaAntigaPendente3dx,
   ConfigAmbiente3dx,
   Destinatario3dx,
   DetalheExecucao3dx,
@@ -22,6 +23,7 @@ import type {
   PaginaEventos3dx,
   PaginaExecucoes3dx,
   Plugin3dx,
+  RitmoGerador3dx,
   Versao3dx,
   VisaoGeralPlugins3dx,
 } from "@/modules/plugins-3dx/types/plugins3dx.types";
@@ -90,6 +92,21 @@ export const PARAMETROS_PLUGIN: Record<
     miniaturaLargura: { tipo: "numero", label: "Largura máxima da miniatura (px)", min: 80, max: 600 },
     miniaturaTimeoutMs: { tipo: "numero", label: "Tempo máximo do serviço de miniatura (ms)", min: 500, max: 30000 },
   },
+  "thumbnail-discovery": {
+    papel: { tipo: "texto", label: "Contexto de segurança" },
+    intervaloMin: { tipo: "numero", label: "Intervalo da busca (min)", min: 2, max: 240 },
+    maxPorRodada: { tipo: "numero", label: "Máximo de itens por busca", min: 10, max: 5000 },
+    recuperarHoras: { tipo: "numero", label: "Na subida do nó, olhar as últimas (h)", min: 1, max: 720 },
+    maxItensCarga: { tipo: "numero", label: "Limite padrão da carga antiga", min: 1, max: 20000 },
+    origem: { tipo: "texto", label: "Origem dos itens" },
+  },
+  "thumbnail-builder": {
+    loteTamanho: { tipo: "numero", label: "Itens por lote", min: 1, max: 20 },
+    timeoutMin: { tipo: "numero", label: "Tempo máximo de um lote (min)", min: 5, max: 600 },
+    pausaEntreLotesSeg: { tipo: "numero", label: "Pausa entre lotes (s)", min: 0, max: 3600 },
+    diasGuardarLotes: { tipo: "numero", label: "Dias para guardar os arquivos dos lotes", min: 1, max: 90 },
+    usarPlacaVideo: { tipo: "booleano", label: "Usar a placa de vídeo (-allow_visu)" },
+  },
 };
 
 function ehChaveDuplicada(erro: unknown): boolean {
@@ -139,6 +156,17 @@ interface EstatisticaRow {
   pendentes: number;
   ultima: string | null;
 }
+
+interface RitmoRow {
+  ambiente: Ambiente3dx;
+  lotes: number;
+  itens: number;
+  geradas: number;
+  segundos: number;
+}
+
+/* Gerador de miniaturas (agente Windows): o único plugin com ritmo/previsão de fila na visão geral. */
+const PLUGIN_GERADOR = "thumbnail-builder";
 
 interface NoRow {
   plugin_chave: string;
@@ -196,7 +224,7 @@ export async function buscarVisaoGeral(ambiente: Ambiente3dx | null): Promise<Vi
   const pool = await getSqlServerPool();
   const req = () => pool.request().input("ambiente", sql.VarChar(10), ambiente);
 
-  const [plugins, ambientes, estatisticas, nos] = await Promise.all([
+  const [plugins, ambientes, estatisticas, nos, ritmo] = await Promise.all([
     pool.request().query<PluginRow>(`
       SELECT [chave], [nome], [descricao]
       FROM dbo.portal_3dx_plugins
@@ -232,6 +260,25 @@ export async function buscarVisaoGeral(ambiente: Ambiente3dx | null): Promise<Vi
       FROM dbo.portal_3dx_plugins_nos
       WHERE @ambiente IS NULL OR [ambiente] = @ambiente OR [ambiente] IS NULL
       ORDER BY [ambiente], [no];
+    `),
+    /*
+     * Ritmo do gerador de miniaturas: um lote = os trabalhos que o agente pegou juntos (mesmo nó e mesmo
+     * iniciado_em, gravado por um único UPDATE); conta só lotes terminados nas últimas 24 h, sem a Simulação.
+     */
+    req().query<RitmoRow>(`
+      WITH lotes AS (
+        SELECT [ambiente], COUNT(*) AS [itens], SUM(CASE WHEN [status] = 'concluida' THEN 1 ELSE 0 END) AS [geradas],
+          DATEDIFF(SECOND, [iniciado_em], MAX([finalizado_em])) AS [segundos]
+        FROM dbo.portal_3dx_plugins_execucoes
+        WHERE [plugin_chave] = 'thumbnail-builder' AND [status] IN ('concluida', 'falha', 'parcial')
+          AND [iniciado_em] IS NOT NULL AND [finalizado_em] >= DATEADD(HOUR, -24, SYSDATETIME())
+          AND (@ambiente IS NULL OR [ambiente] = @ambiente)
+        GROUP BY [ambiente], [no], [iniciado_em]
+      )
+      SELECT [ambiente], COUNT(*) AS [lotes], SUM([itens]) AS [itens], SUM([geradas]) AS [geradas],
+        SUM([segundos]) AS [segundos]
+      FROM lotes
+      GROUP BY [ambiente];
     `),
   ]);
 
@@ -295,10 +342,43 @@ export async function buscarVisaoGeral(ambiente: Ambiente3dx | null): Promise<Vi
           }
         : vazia,
       nos: nosPlugin,
+      ...(row.chave === PLUGIN_GERADOR
+        ? { ritmo: calcularRitmo(ritmo.recordset, est?.pendentes ?? 0, configDe) }
+        : {}),
     };
   });
 
   return { plugins: lista };
+}
+
+/*
+ * Itens por hora em que o gerador esteve trabalhando: soma da duração dos lotes + a pausa entre lotes do ambiente
+ * (parâmetro pausaEntreLotesSeg, padrão 30 s). Com os dois ambientes juntos, soma os dois agentes.
+ */
+function calcularRitmo(
+  linhas: RitmoRow[],
+  pendentes: number,
+  configDe: (amb: Ambiente3dx) => ConfigAmbiente3dx
+): RitmoGerador3dx {
+  let lotes = 0;
+  let itens = 0;
+  let geradas = 0;
+  let segundos = 0;
+  for (const linha of linhas) {
+    const pausa = Number(configDe(linha.ambiente).parametros.pausaEntreLotesSeg ?? 30);
+    lotes += linha.lotes;
+    itens += linha.itens;
+    geradas += linha.geradas;
+    segundos += linha.segundos + linha.lotes * (Number.isFinite(pausa) && pausa >= 0 ? pausa : 30);
+  }
+  const itensPorHora = itens >= 3 && segundos > 0 ? (itens * 3600) / segundos : null;
+  return {
+    lotes24h: lotes,
+    itens24h: itens,
+    geradas24h: geradas,
+    itensPorHora: itensPorHora === null ? null : Math.round(itensPorHora * 10) / 10,
+    minutosParaEsvaziar: itensPorHora && pendentes > 0 ? Math.ceil((pendentes / itensPorHora) * 60) : null,
+  };
 }
 
 /*
@@ -695,12 +775,31 @@ export async function criarAcaoManual(acao: AcaoManual3dx, usuario: PortalUsuari
     );
   }
 
-  const ehVarredura = acao.acao === "varredura";
-  const nome = ehVarredura ? "Varredura dos desenhos liberados" : acao.nome.trim();
-  const parametros = ehVarredura
-    ? { acao: "varredura", limite: acao.limite }
-    : { acao: "reprocessar", nome };
-  const dedup = ehVarredura ? "drw:varredura" : `manual:${acao.plugin}:${nome.toUpperCase()}`;
+  let nome: string;
+  let parametros: Record<string, unknown>;
+  let dedup: string;
+  let descricao: string;
+  if (acao.acao === "varredura") {
+    nome = "Varredura dos desenhos liberados";
+    parametros = { acao: "varredura", limite: acao.limite };
+    dedup = "drw:varredura";
+    descricao = "varredura";
+  } else if (acao.acao === "carga_antiga") {
+    nome = `Carga antiga ${acao.de} a ${acao.ate}`;
+    parametros = { acao: "carga_antiga", de: acao.de, ate: acao.ate, maxItens: acao.maxItens };
+    dedup = `thumb:carga:${acao.de}:${acao.ate}`;
+    descricao = `carga antiga de ${acao.de} a ${acao.ate}`;
+  } else if (acao.acao === "gerar") {
+    nome = acao.nome.trim();
+    parametros = { acao: "gerar", nome };
+    dedup = `manual:${acao.plugin}:gerar:${nome.toUpperCase()}`;
+    descricao = `gerar miniatura de ${nome}`;
+  } else {
+    nome = acao.nome.trim();
+    parametros = { acao: "reprocessar", nome };
+    dedup = `manual:${acao.plugin}:${nome.toUpperCase()}`;
+    descricao = `reprocessar ${nome}`;
+  }
 
   try {
     const resultado = await pool
@@ -724,7 +823,7 @@ export async function criarAcaoManual(acao: AcaoManual3dx, usuario: PortalUsuari
     await registrarLog({
       nivel: "info",
       origem: "plugins-3dx/acao",
-      mensagem: `Ação manual em ${acao.plugin} (${acao.ambiente}): ${ehVarredura ? "varredura" : `reprocessar ${nome}`} (por ${usuario.nomeExibicao})`,
+      mensagem: `Ação manual em ${acao.plugin} (${acao.ambiente}): ${descricao} (por ${usuario.nomeExibicao})`,
     });
     return id;
   } catch (erro) {
@@ -749,6 +848,61 @@ export async function cancelarExecucao(id: string, usuario: PortalUsuario): Prom
   if ((resultado.rowsAffected[0] ?? 0) === 0) {
     throw new ValidationError("Só dá para cancelar trabalho pendente (este já começou ou terminou).");
   }
+}
+
+// ------------------------------------------------------------------ carga antiga de miniaturas
+
+/*
+ * O que ainda espera na fila por causa da carga antiga, num ambiente: os itens do gerador (gatilho carga_antiga) e
+ * as buscas de carga pedidas no Portal que ainda não começaram. JSON.stringify grava sem espaços, por isso o LIKE.
+ */
+const FILTRO_CARGA_PENDENTE = `
+  [ambiente] = @ambiente AND [status] = 'pendente' AND (
+    ([plugin_chave] = 'thumbnail-builder' AND [gatilho] = 'carga_antiga')
+    OR ([plugin_chave] = 'thumbnail-discovery' AND [gatilho] = 'manual' AND [parametros] LIKE '%"acao":"carga_antiga"%'))`;
+
+export async function contarCargaAntigaPendente(ambiente: Ambiente3dx): Promise<CargaAntigaPendente3dx> {
+  const pool = await getSqlServerPool();
+  const r = await pool.request().input("ambiente", sql.VarChar(10), ambiente).query<{
+    itens: number;
+    buscas: number;
+    buscas_rodando: number;
+  }>(`
+    SELECT
+      (SELECT COUNT(*) FROM dbo.portal_3dx_plugins_execucoes
+        WHERE ${FILTRO_CARGA_PENDENTE} AND [plugin_chave] = 'thumbnail-builder') AS [itens],
+      (SELECT COUNT(*) FROM dbo.portal_3dx_plugins_execucoes
+        WHERE ${FILTRO_CARGA_PENDENTE} AND [plugin_chave] = 'thumbnail-discovery') AS [buscas],
+      (SELECT COUNT(*) FROM dbo.portal_3dx_plugins_execucoes
+        WHERE [ambiente] = @ambiente AND [status] = 'processando' AND [plugin_chave] = 'thumbnail-discovery'
+          AND [parametros] LIKE '%"acao":"carga_antiga"%') AS [buscas_rodando];
+  `);
+  const linha = r.recordset[0];
+  return { itens: linha?.itens ?? 0, buscas: linha?.buscas ?? 0, buscasRodando: linha?.buscas_rodando ?? 0 };
+}
+
+/* Cancela de uma vez o que a carga antiga deixou esperando (só pendentes: o lote em andamento termina). */
+export async function cancelarCargaAntiga(ambiente: Ambiente3dx, usuario: PortalUsuario): Promise<number> {
+  if (!ehAmbiente(ambiente)) throw new ValidationError("Escolha o ambiente (Produção ou Teste).");
+  const pool = await getSqlServerPool();
+  const r = await pool
+    .request()
+    .input("ambiente", sql.VarChar(10), ambiente)
+    .input("erro", sql.NVarChar(4000), `Carga antiga cancelada no Portal por ${usuario.nomeExibicao}`)
+    .query(`
+      UPDATE dbo.portal_3dx_plugins_execucoes
+      SET [status] = 'cancelada', [finalizado_em] = SYSDATETIME(), [erro] = @erro,
+        /* cancelada não gera aviso; marcar já evita o laço de avisos passar por milhares de linhas, uma a uma */
+        [notificado_em] = SYSDATETIME()
+      WHERE ${FILTRO_CARGA_PENDENTE};
+    `);
+  const total = r.rowsAffected[0] ?? 0;
+  await registrarLog({
+    nivel: "info",
+    origem: "plugins-3dx/acao",
+    mensagem: `Carga antiga de miniaturas cancelada (${ambiente}): ${total} trabalho(s) pendente(s) (por ${usuario.nomeExibicao})`,
+  });
+  return total;
 }
 
 // ------------------------------------------------------------------ destinatários dos avisos

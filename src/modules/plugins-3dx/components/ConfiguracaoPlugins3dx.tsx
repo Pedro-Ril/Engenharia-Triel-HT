@@ -88,6 +88,21 @@ const CAMPOS: Record<string, CampoParametro[]> = {
     { nome: "miniaturaLargura", tipo: "numero", label: "Largura máxima da miniatura (px)" },
     { nome: "miniaturaTimeoutMs", tipo: "numero", label: "Tempo máximo do serviço de miniatura (ms)" },
   ],
+  "thumbnail-discovery": [
+    { nome: "intervaloMin", tipo: "numero", label: "Intervalo da busca (min)", dica: "Itens alterados desde a busca anterior" },
+    { nome: "maxPorRodada", tipo: "numero", label: "Máximo de itens por busca" },
+    { nome: "recuperarHoras", tipo: "numero", label: "Na subida do nó, olhar as últimas (h)" },
+    { nome: "maxItensCarga", tipo: "numero", label: "Limite padrão da carga antiga" },
+    { nome: "origem", tipo: "texto", label: "Origem dos itens", dica: "SOLIDWORKS = só itens de CAD externo; vazio = todos" },
+    { nome: "papel", tipo: "texto", label: "Contexto de segurança (leitura)", dica: "ctx::papel.organização.projeto", largo: true },
+  ],
+  "thumbnail-builder": [
+    { nome: "loteTamanho", tipo: "numero", label: "Itens por lote", dica: "O app da SKA usava 3" },
+    { nome: "timeoutMin", tipo: "numero", label: "Tempo máximo de um lote (min)" },
+    { nome: "pausaEntreLotesSeg", tipo: "numero", label: "Pausa entre lotes (s)" },
+    { nome: "diasGuardarLotes", tipo: "numero", label: "Dias para guardar os arquivos dos lotes" },
+    { nome: "usarPlacaVideo", tipo: "booleano", label: "Usar a placa de vídeo (-allow_visu)" },
+  ],
 };
 
 export function ConfiguracaoPlugins3dx({ ambiente, usuarios, onFeedback }: ConfiguracaoProps) {

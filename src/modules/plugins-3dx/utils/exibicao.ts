@@ -58,6 +58,8 @@ export const NOME_CURTO_PLUGIN: Record<string, string> = {
   "maturity-state": "Estado pelo banco",
   "ief-checkin": "Salvamento do conector",
   "advanced-duplicate": "Duplicação avançada",
+  "thumbnail-discovery": "Miniaturas: busca",
+  "thumbnail-builder": "Miniaturas: gerador",
 };
 
 export function nomeCurtoPlugin(chave: string): string {
@@ -123,6 +125,8 @@ export const GATILHO: Record<GatilhoExecucao3dx, string> = {
   manual: "Manual (Portal)",
   consulta: "Consulta (integrador)",
   salvamento: "Salvamento (conector)",
+  descoberta: "Busca de miniaturas",
+  carga_antiga: "Carga antiga (miniaturas)",
 };
 
 export const NIVEL_EVENTO: Record<NivelEvento3dx, { label: string; variante: VarianteBadge }> = {
@@ -144,7 +148,25 @@ export const ACAO_ITEM: Record<string, string> = {
   seria_vinculo_criado: "Vínculo seria criado",
   estado_corrigido: "Estado entregue do banco",
   seria_estado_corrigido: "Estado seria entregue do banco",
+  /* miniaturas: busca (thumbnail-discovery) e gerador (thumbnail-builder) */
+  enfileirado: "Na fila do gerador",
+  seria_enfileirado: "Iria para a fila do gerador",
+  nao_confirmada: "Miniatura não apareceu",
+  miniatura_gerada: "Miniatura gerada",
+  seria_gerada: "Miniatura seria gerada",
+  miniatura_confirmada: "Miniatura conferida no 3DSpace",
+  falha_lote: "Lote do gerador falhou",
 };
+
+/*
+ * O agente de miniaturas (Windows) grava core_versao "agente" no heartbeat: não usa o núcleo do 3DSpace, então a
+ * tela troca os textos de nó do 3DSpace (núcleo, triel-plugins.properties, STAGING) pelos do agente.
+ */
+export const CORE_VERSAO_AGENTE = "agente";
+
+export function ehNoAgente(no: { coreVersao: string | null }): boolean {
+  return no.coreVersao === CORE_VERSAO_AGENTE;
+}
 
 export function formatarDataHora(iso: string | null | undefined): string {
   if (!iso) return "—";

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Boxes, Cpu, History, Hourglass, ListChecks, Puzzle, Server } from "lucide-react";
+import { AlertTriangle, Boxes, Cpu, Gauge, History, Hourglass, ListChecks, Monitor, Puzzle, Server } from "lucide-react";
 
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -20,12 +20,14 @@ import type {
   ModoPlugin3dx,
   NoPlugin3dx,
   Plugin3dx,
+  RitmoGerador3dx,
   Versao3dx,
   VisaoGeralPlugins3dx as VisaoGeral,
 } from "../types/plugins3dx.types";
 import { AMBIENTES_3DX } from "../types/plugins3dx.types";
 import {
   AMBIENTE,
+  ehNoAgente,
   formatarDataHora,
   formatarDataHoraCurta,
   formatarDataLancamento,
@@ -56,6 +58,8 @@ const MODOS: ModoPlugin3dx[] = ["DESLIGADO", "SIMULACAO", "ATIVO"];
 const NUCLEO = "core";
 /* Padrão de visualização do "Abrir com": melhoria sem plugin (sem modo nem nós), só com histórico de versões. */
 const VISUALIZACAO = "visualizacao";
+/* Gerador de miniaturas: roda no agente Windows (sem nós do 3DSpace) e mostra o ritmo da fila. */
+const CHAVE_GERADOR = "thumbnail-builder";
 
 interface HistoricoAberto {
   titulo: string;
@@ -155,7 +159,15 @@ export function VisaoGeralPlugins3dx({ ambiente, onFeedback, onAbrirExecucao }: 
   const notaDe = (componente: string, versao: string | null) =>
     versao ? versoes?.find((v) => v.componente === componente && v.versao === versao) : undefined;
   /* Nós únicos (o mesmo nó aparece em cada plugin), para o núcleo. */
-  const todosNos = [...new Map(dados.plugins.flatMap((p) => p.nos).map((no) => [no.no, no])).values()];
+  /* Nós do 3DSpace (o agente de miniaturas no Windows não usa o núcleo: grava core_versao "agente"). */
+  const todosNos = [
+    ...new Map(
+      dados.plugins
+        .flatMap((p) => p.nos)
+        .filter((no) => !ehNoAgente(no))
+        .map((no) => [no.no, no])
+    ).values(),
+  ];
   const versoesNucleo = versoesDe(NUCLEO);
   const ultimaNucleo = versoesNucleo[0];
   const ativandoProducao = mudanca?.ambiente === "PRODUCAO" && mudanca.modo === "ATIVO";
@@ -299,6 +311,7 @@ function CardPlugin({
   const porAmbiente = new Set(plugin.nos.map((n) => n.ambiente));
   /* Só faz sentido comparar versões dentro do mesmo ambiente (dev costuma estar à frente da produção). */
   const divergente = plugin.nos.length > 1 && versoes.size > porAmbiente.size;
+  const soAgentes = plugin.chave === CHAVE_GERADOR || (plugin.nos.length > 0 && plugin.nos.every(ehNoAgente));
 
   return (
     <Card
@@ -390,13 +403,18 @@ function CardPlugin({
           />
         </div>
 
+        {plugin.ritmo && <LinhaRitmo ritmo={plugin.ritmo} pendentes={est.pendentes} />}
+
         <Stack gap={8}>
           <h4 className={styles.tituloSecao}>
-            Nós do 3DSpace {divergente && <Badge variant="warning">versões diferentes entre os nós</Badge>}
+            {soAgentes ? "Máquinas do gerador (Windows)" : "Nós do 3DSpace"}{" "}
+            {divergente && <Badge variant="warning">versões diferentes entre os nós</Badge>}
           </h4>
           {plugin.nos.length === 0 ? (
             <span className={styles.textoSecundario}>
-              Nenhum nó informou presença ainda (plugin não instalado ou sem acesso ao banco).
+              {plugin.chave === CHAVE_GERADOR
+                ? "Nenhum agente informou presença ainda (agente parado ou sem acesso ao banco)."
+                : "Nenhum nó informou presença ainda (plugin não instalado ou sem acesso ao banco)."}
             </span>
           ) : (
             <div className={styles.nos}>
@@ -414,6 +432,41 @@ function CardPlugin({
         </Stack>
       </Stack>
     </Card>
+  );
+}
+
+/* "1 h 05 min", "3 dias 4 h": previsão aproximada, sem segundos. */
+function formatarDuracao(minutos: number): string {
+  if (minutos < 60) return `${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 48) return `${horas} h ${String(minutos % 60).padStart(2, "0")} min`;
+  return `${Math.floor(horas / 24)} dias ${horas % 24} h`;
+}
+
+/* Gerador de miniaturas: ritmo enquanto gerava (24 h) e quando a fila atual acaba nesse ritmo. */
+function LinhaRitmo({ ritmo, pendentes }: { ritmo: RitmoGerador3dx; pendentes: number }) {
+  if (ritmo.lotes24h === 0) {
+    return (
+      <div className={styles.linhaRitmo}>
+        <Gauge size={16} aria-hidden="true" />
+        Nenhum lote terminou nas últimas 24 h{pendentes > 0 ? `; ${pendentes} item(ns) esperando` : ""}.
+      </div>
+    );
+  }
+  const media = (ritmo.itens24h / ritmo.lotes24h).toFixed(1).replace(".", ",");
+  return (
+    <div className={styles.linhaRitmo}>
+      <Gauge size={16} aria-hidden="true" />
+      <span>
+        Últimas 24 h: {ritmo.lotes24h} lote(s), {ritmo.geradas24h} de {ritmo.itens24h} item(ns) gerado(s) ({media} por
+        lote)
+        {ritmo.itensPorHora !== null &&
+          ` · ritmo de ${String(ritmo.itensPorHora).replace(".", ",")} itens/h enquanto gerava`}
+        {ritmo.minutosParaEsvaziar !== null &&
+          ` · a fila atual (${pendentes}) acaba em ~${formatarDuracao(ritmo.minutosParaEsvaziar)}`}
+        .
+      </span>
+    </div>
   );
 }
 
@@ -451,34 +504,52 @@ function LinhaNo({
 }) {
   /* Nó sem ambiente desliga todos os plugins (fail-safe do núcleo): o esperado nele é DESLIGADO. */
   const modoEsperado = no.ambiente ? plugin.ambientes[no.ambiente].modo : "DESLIGADO";
+  /* Agente de miniaturas (Windows): sem núcleo do 3DSpace; o autoteste dele confere a máquina, não a Dassault. */
+  const agente = ehNoAgente(no);
 
   return (
     <div className={styles.no}>
       <div className={styles.noIdentificacao}>
         <span className={styles.noIcone} aria-hidden="true">
-          <Server size={16} />
+          {agente ? <Monitor size={16} /> : <Server size={16} />}
         </span>
         <div className={styles.noInfo}>
           <span className={styles.noNome}>{rotuloNo(no.no)}</span>
           <span className={styles.textoSecundario}>
             <VersaoComNota texto={`v${no.versao ?? "?"}`} nota={notaPlugin} /> ·{" "}
-            <VersaoComNota texto={`núcleo ${no.coreVersao ?? "?"}`} nota={notaNucleo} /> ·{" "}
-            <span className={styles.mono}>{no.jarMd5 ? no.jarMd5.slice(0, 8) : "md5 ?"}</span> · no ar desde{" "}
+            {agente ? (
+              "agente Windows"
+            ) : (
+              <VersaoComNota texto={`núcleo ${no.coreVersao ?? "?"}`} nota={notaNucleo} />
+            )}{" "}
+            · <span className={styles.mono}>{no.jarMd5 ? no.jarMd5.slice(0, 8) : "md5 ?"}</span> · no ar desde{" "}
             {formatarDataHora(no.iniciadoEm)}
           </span>
-          {!no.ambiente && (
-            <span className={styles.noErro}>
-              Nó sem ambiente: plugins desligados. Informe ambiente=TESTE ou PRODUCAO em
-              /App/triel/triel-plugins.properties.
-            </span>
-          )}
-          {no.autoteste === "falha" && (
-            <span className={styles.noErro}>
-              Autoteste falhou: o 3DSpace não tem mais{" "}
-              {no.autotesteDetalhe ? <span className={styles.mono}>{no.autotesteDetalhe}</span> : "partes que o plugin usa"}
-              . O plugin vai falhar até ser ajustado para esta versão da Dassault.
-            </span>
-          )}
+          {!no.ambiente &&
+            (agente ? (
+              <span className={styles.noErro}>
+                Agente sem ambiente: não pega trabalhos. Informe ambiente=TESTE ou PRODUCAO no agente.properties da
+                pasta do agente.
+              </span>
+            ) : (
+              <span className={styles.noErro}>
+                Nó sem ambiente: plugins desligados. Informe ambiente=TESTE ou PRODUCAO em
+                /App/triel/triel-plugins.properties.
+              </span>
+            ))}
+          {no.autoteste === "falha" &&
+            (agente ? (
+              <span className={styles.noErro}>
+                Autoteste do agente falhou (não gera enquanto isso):{" "}
+                <span className={styles.mono}>{no.autotesteDetalhe ?? "sem detalhe"}</span>
+              </span>
+            ) : (
+              <span className={styles.noErro}>
+                Autoteste falhou: o 3DSpace não tem mais{" "}
+                {no.autotesteDetalhe ? <span className={styles.mono}>{no.autotesteDetalhe}</span> : "partes que o plugin usa"}
+                . O plugin vai falhar até ser ajustado para esta versão da Dassault.
+              </span>
+            ))}
           {no.ultimoErro && (
             <span className={styles.noErro}>
               Último erro ({formatarDataHora(no.ultimoErroEm)}): {no.ultimoErro}
@@ -493,7 +564,14 @@ function LinhaNo({
           <Badge variant="danger">Sem ambiente</Badge>
         )}
         {no.autoteste === "ok" && (
-          <Badge variant="success" title="As partes internas da Dassault que o plugin usa existem neste 3DSpace.">
+          <Badge
+            variant="success"
+            title={
+              agente
+                ? `Máquina pronta para gerar${no.autotesteDetalhe ? ` (${no.autotesteDetalhe})` : ""}.`
+                : "As partes internas da Dassault que o plugin usa existem neste 3DSpace."
+            }
+          >
             Autoteste OK
           </Badge>
         )}

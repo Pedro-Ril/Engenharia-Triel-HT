@@ -21,7 +21,16 @@ const STATUS: FiltroStatusExecucao3dx[] = [
   "barrada",
   "cancelada",
 ];
-const GATILHOS: GatilhoExecucao3dx[] = ["liberacao", "duplicacao", "noturna", "manual", "consulta", "salvamento"];
+const GATILHOS: GatilhoExecucao3dx[] = [
+  "liberacao",
+  "duplicacao",
+  "noturna",
+  "manual",
+  "consulta",
+  "salvamento",
+  "descoberta",
+  "carga_antiga",
+];
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 
 async function handleGET(request: Request) {

@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Inbox, Play, RefreshCw, ScanSearch, X } from "lucide-react";
+import { Image as ImageIcon, Inbox, Play, RefreshCw, ScanSearch, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { DateInput } from "@/components/ui/DateInput";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
@@ -17,8 +18,14 @@ import { Stack } from "@/components/ui/Stack";
 import { Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "@/components/ui/Table";
 import type { FeedbackHandler } from "@/modules/admin-permissoes/types/toast.types";
 
-import { cancelarExecucao, enviarAcao, listarExecucoes } from "../services/plugins3dx.service";
-import type { AcaoManual3dx, Ambiente3dx, Execucao3dx } from "../types/plugins3dx.types";
+import {
+  cancelarCargaAntiga,
+  cancelarExecucao,
+  contarCargaAntiga,
+  enviarAcao,
+  listarExecucoes,
+} from "../services/plugins3dx.service";
+import type { AcaoManual3dx, Ambiente3dx, CargaAntigaPendente3dx, Execucao3dx } from "../types/plugins3dx.types";
 import { AMBIENTES_3DX } from "../types/plugins3dx.types";
 import {
   AMBIENTE,
@@ -40,9 +47,16 @@ interface AcoesProps {
 const OPCOES_REPROCESSAR = [
   { value: "drawing-config-link", label: "Desenho por configuração" },
   { value: "replace-revision", label: "Revisão nos conjuntos" },
+  { value: "thumbnail-discovery", label: "Miniatura (gerar de novo)" },
 ];
 
 const OPCOES_AMBIENTE = AMBIENTES_3DX.map((valor) => ({ value: valor, label: AMBIENTE[valor].label }));
+
+/* AAAA-MM-DD -> DD/MM/AAAA (sem fuso: é só uma data) */
+function formatarDia(iso: string): string {
+  const [ano, mes, dia] = iso.split("-");
+  return `${dia}/${mes}/${ano}`;
+}
 
 /*
  * Ações manuais: cada uma vira um trabalho pendente na fila do ambiente escolhido; o próximo nó livre do 3DSpace
@@ -56,11 +70,18 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
   const [pluginReprocessar, setPluginReprocessar] = useState("drawing-config-link");
   const [nome, setNome] = useState("");
   const [limite, setLimite] = useState("0");
+  const [ambienteCarga, setAmbienteCarga] = useState<Ambiente3dx>(ambientePadrao);
+  const [cargaDe, setCargaDe] = useState("");
+  const [cargaAte, setCargaAte] = useState("");
+  const [cargaMax, setCargaMax] = useState("5000");
   const [confirmar, setConfirmar] = useState<AcaoManual3dx | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [fila, setFila] = useState<Execucao3dx[]>([]);
   const [recarregar, setRecarregar] = useState(0);
   const [cancelar, setCancelar] = useState<Execucao3dx | null>(null);
+  const [cargaPendente, setCargaPendente] = useState<CargaAntigaPendente3dx | null>(null);
+  const [cancelarCarga, setCancelarCarga] = useState(false);
+  const [cancelandoCarga, setCancelandoCarga] = useState(false);
 
   /* Trocar o filtro do topo leva as duas ações para o mesmo ambiente (ajuste durante o render, sem efeito). */
   const [ambienteAnterior, setAmbienteAnterior] = useState(ambiente);
@@ -68,6 +89,7 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
     setAmbienteAnterior(ambiente);
     setAmbienteReprocessar(ambientePadrao);
     setAmbienteVarredura(ambientePadrao);
+    setAmbienteCarga(ambientePadrao);
   }
 
   useEffect(() => {
@@ -83,6 +105,29 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
       cancelado = true;
     };
   }, [ambiente, recarregar]);
+
+  useEffect(() => {
+    let cancelado = false;
+    contarCargaAntiga(ambienteCarga).then((resposta) => {
+      if (!cancelado) setCargaPendente(resposta.ok ? (resposta.data ?? null) : null);
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, [ambienteCarga, recarregar]);
+
+  async function confirmarCancelamentoCarga() {
+    setCancelandoCarga(true);
+    const resposta = await cancelarCargaAntiga(ambienteCarga);
+    setCancelandoCarga(false);
+    setCancelarCarga(false);
+    if (resposta.ok) {
+      onFeedback("success", "Carga antiga cancelada", resposta.message ?? "");
+      setRecarregar((v) => v + 1);
+    } else {
+      onFeedback("danger", "Não foi possível cancelar", resposta.message ?? "");
+    }
+  }
 
   async function executar() {
     if (!confirmar) return;
@@ -114,8 +159,23 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
   const reprocessar: AcaoManual3dx | null = nome.trim()
     ? pluginReprocessar === "replace-revision"
       ? { ambiente: ambienteReprocessar, plugin: "replace-revision", acao: "reprocessar", nome: nome.trim() }
-      : { ambiente: ambienteReprocessar, plugin: "drawing-config-link", acao: "reprocessar", nome: nome.trim() }
+      : pluginReprocessar === "thumbnail-discovery"
+        ? { ambiente: ambienteReprocessar, plugin: "thumbnail-discovery", acao: "gerar", nome: nome.trim() }
+        : { ambiente: ambienteReprocessar, plugin: "drawing-config-link", acao: "reprocessar", nome: nome.trim() }
     : null;
+  const ehDesenho = pluginReprocessar === "drawing-config-link";
+
+  const cargaAntiga: AcaoManual3dx | null =
+    cargaDe && cargaAte && cargaAte >= cargaDe
+      ? {
+          ambiente: ambienteCarga,
+          plugin: "thumbnail-discovery",
+          acao: "carga_antiga",
+          de: cargaDe,
+          ate: cargaAte,
+          maxItens: Math.max(1, Math.trunc(Number(cargaMax) || 5000)),
+        }
+      : null;
 
   const emProducao = confirmar?.ambiente === "PRODUCAO";
   const rotuloAmbienteConfirmar = confirmar ? AMBIENTE[confirmar.ambiente].label : "";
@@ -124,7 +184,7 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
     <Stack gap={20}>
       <Card
         title="Reprocessar um item"
-        description="Roda o plugin de novo para um desenho (última revisão liberada) ou uma peça (última revisão). Só trata o que faltou."
+        description="Roda o plugin de novo para um desenho (última revisão liberada) ou uma peça (última revisão); só trata o que faltou. Miniatura: manda a última revisão do item para o gerador, mesmo que já tenha miniatura (para refazer uma errada)."
       >
         <div className={`${styles.formLinha} ${styles.formReprocessar}`}>
           <Field label="Ambiente">
@@ -137,10 +197,18 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
           <Field label="Plugin">
             <Dropdown value={pluginReprocessar} options={OPCOES_REPROCESSAR} onValueChange={setPluginReprocessar} />
           </Field>
-          <Field label={pluginReprocessar === "replace-revision" ? "Nome da peça no 3DEXPERIENCE" : "Nome do desenho no 3DEXPERIENCE"}>
+          <Field
+            label={
+              ehDesenho
+                ? "Nome do desenho no 3DEXPERIENCE"
+                : pluginReprocessar === "thumbnail-discovery"
+                  ? "Nome do item no 3DEXPERIENCE"
+                  : "Nome da peça no 3DEXPERIENCE"
+            }
+          >
             <Input
               value={nome}
-              placeholder={pluginReprocessar === "replace-revision" ? "ex.: prd-52114233-00105710" : "ex.: drw-52114233-00057908"}
+              placeholder={ehDesenho ? "ex.: drw-52114233-00057908" : "ex.: prd-52114233-00105710"}
               onChange={(e) => setNome(e.target.value)}
             />
           </Field>
@@ -184,8 +252,65 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
       </Card>
 
       <Card
+        allowOverflow /* o calendário do DateInput abre para fora do cartão */
+        title="Miniaturas: carga antiga"
+        description="Procura, dia a dia no período, os itens SOLIDWORKS (última revisão) sem miniatura e manda para o gerador. A busca periódica só olha o que mudou recentemente; use isto para o histórico, um mês por vez."
+      >
+        <Stack gap={16}>
+          <div className={`${styles.formLinha} ${styles.formCargaAntiga}`}>
+            <Field label="Ambiente">
+              <Dropdown
+                value={ambienteCarga}
+                options={OPCOES_AMBIENTE}
+                onValueChange={(valor) => setAmbienteCarga(valor as Ambiente3dx)}
+              />
+            </Field>
+            <Field label="De">
+              <DateInput value={cargaDe} max={cargaAte || undefined} onValueChange={setCargaDe} />
+            </Field>
+            <Field label="Até">
+              <DateInput value={cargaAte} min={cargaDe || undefined} onValueChange={setCargaAte} />
+            </Field>
+            <Field label="Limite de itens">
+              <NumberInput
+                value={cargaMax}
+                onChange={(e) => setCargaMax(e.target.value)}
+                min={1}
+                max={20000}
+                step={1}
+              />
+            </Field>
+            <Button
+              variant="secondary"
+              disabled={!cargaAntiga}
+              onClick={() => cargaAntiga && setConfirmar(cargaAntiga)}
+            >
+              <ImageIcon size={15} />
+              Iniciar carga
+            </Button>
+          </div>
+          {cargaPendente && (
+            <div className={styles.linhaCargaPendente}>
+              <span className={styles.textoSecundario}>
+                Esperando na fila de {AMBIENTE[ambienteCarga].label.toLowerCase()}:{" "}
+                <strong>{cargaPendente.itens}</strong> item(ns) da carga antiga
+                {cargaPendente.buscas > 0 && ` e ${cargaPendente.buscas} busca(s) de carga ainda não iniciada(s)`}
+                {cargaPendente.buscasRodando > 0 && `; ${cargaPendente.buscasRodando} busca(s) em andamento`}.
+              </span>
+              {cargaPendente.itens + cargaPendente.buscas > 0 && (
+                <Button variant="danger" onClick={() => setCancelarCarga(true)}>
+                  <X size={15} />
+                  Cancelar pendentes
+                </Button>
+              )}
+            </div>
+          )}
+        </Stack>
+      </Card>
+
+      <Card
         title="Fila"
-        description="Trabalhos esperando ou em processamento nos nós do 3DSpace (cada ambiente tem a sua fila)."
+        description="Trabalhos esperando ou em processamento nos nós do 3DSpace e no gerador de miniaturas (cada ambiente tem a sua fila)."
         actions={
           <Button variant="secondary" onClick={() => setRecarregar((v) => v + 1)}>
             <RefreshCw size={15} />
@@ -263,13 +388,23 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
       <ConfirmDialog
         open={confirmar !== null}
         title={
-          (confirmar?.acao === "varredura" ? "Iniciar varredura" : "Reprocessar item") + ` em ${rotuloAmbienteConfirmar}`
+          (confirmar?.acao === "varredura"
+            ? "Iniciar varredura"
+            : confirmar?.acao === "carga_antiga"
+              ? "Carga antiga de miniaturas"
+              : confirmar?.acao === "gerar"
+                ? "Gerar miniatura"
+                : "Reprocessar item") + ` em ${rotuloAmbienteConfirmar}`
         }
         variant={emProducao ? "danger" : "warning"}
         message={
           confirmar?.acao === "varredura"
             ? `Varredura de ${confirmar.limite > 0 ? `até ${confirmar.limite}` : "todos os"} desenho(s) liberado(s) no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, cria os vínculos que faltarem.`
-            : `Reprocessar ${confirmar && "nome" in confirmar ? confirmar.nome : ""} no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, o plugin altera o 3DEXPERIENCE${emProducao ? " de produção" : ""}.`
+            : confirmar?.acao === "carga_antiga"
+              ? `Procurar itens sem miniatura alterados de ${formatarDia(confirmar.de)} a ${formatarDia(confirmar.ate)} (até ${confirmar.maxItens}) no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, eles vão para a fila do gerador (depois dos itens novos).`
+              : confirmar?.acao === "gerar"
+                ? `Mandar a última revisão de ${confirmar.nome} para o gerador de miniaturas de ${rotuloAmbienteConfirmar.toLowerCase()}, mesmo que já tenha miniatura. Com a busca e o gerador em Ativo, a miniatura é refeita no 3DEXPERIENCE${emProducao ? " de produção" : ""}.`
+                : `Reprocessar ${confirmar && "nome" in confirmar ? confirmar.nome : ""} no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, o plugin altera o 3DEXPERIENCE${emProducao ? " de produção" : ""}.`
         }
         confirmLabel="Enviar"
         loading={enviando}
@@ -285,6 +420,24 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
         confirmLabel="Cancelar trabalho"
         onConfirm={confirmarCancelamento}
         onClose={() => setCancelar(null)}
+      />
+
+      <ConfirmDialog
+        open={cancelarCarga}
+        title={`Cancelar a carga antiga em ${AMBIENTE[ambienteCarga].label}`}
+        variant="danger"
+        message={
+          `${cargaPendente?.itens ?? 0} item(ns) da carga antiga saem da fila do gerador` +
+          (cargaPendente?.buscas ? ` e ${cargaPendente.buscas} busca(s) de carga não começam` : "") +
+          ". O lote que já está gerando termina normalmente; os itens novos (busca periódica) não são afetados." +
+          (cargaPendente?.buscasRodando
+            ? " Uma busca de carga em andamento continua mandando itens até terminar: cancele de novo depois."
+            : "")
+        }
+        confirmLabel="Cancelar pendentes"
+        loading={cancelandoCarga}
+        onConfirm={confirmarCancelamentoCarga}
+        onClose={() => setCancelarCarga(false)}
       />
     </Stack>
   );

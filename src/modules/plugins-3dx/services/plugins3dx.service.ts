@@ -1,6 +1,7 @@
 import type {
   AcaoManual3dx,
   Ambiente3dx,
+  CargaAntigaPendente3dx,
   Destinatario3dx,
   DetalheExecucao3dx,
   EnviosRelatorio3dx,
@@ -86,6 +87,15 @@ export function cancelarExecucao(id: string) {
 
 export function enviarAcao(acao: AcaoManual3dx) {
   return chamar<{ id: string }>("/acoes", json("POST", acao));
+}
+
+/* Carga antiga de miniaturas: o que ainda espera na fila do ambiente, e o cancelamento em massa. */
+export function contarCargaAntiga(ambiente: Ambiente3dx) {
+  return chamar<CargaAntigaPendente3dx>(`/acoes/carga-antiga?ambiente=${ambiente}`);
+}
+
+export function cancelarCargaAntiga(ambiente: Ambiente3dx) {
+  return chamar<{ total: number }>("/acoes/carga-antiga", json("DELETE", { ambiente }));
 }
 
 export function listarDestinatarios() {

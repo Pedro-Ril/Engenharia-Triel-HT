@@ -28,8 +28,17 @@ export type FiltroStatusExecucao3dx = StatusExecucao3dx | "barrada";
 /*
  * consulta: o plugin maturity-state achou estado divergente na busca/estrutura que o integrador lê.
  * salvamento: o plugin ief-checkin registrou um salvamento pelo conector CAD que terminou com erro no servidor.
+ * descoberta / carga_antiga: item sem miniatura achado pela busca periódica ou pela carga antiga (miniaturas).
  */
-export type GatilhoExecucao3dx = "liberacao" | "duplicacao" | "noturna" | "manual" | "consulta" | "salvamento";
+export type GatilhoExecucao3dx =
+  | "liberacao"
+  | "duplicacao"
+  | "noturna"
+  | "manual"
+  | "consulta"
+  | "salvamento"
+  | "descoberta"
+  | "carga_antiga";
 
 export type NivelEvento3dx = "info" | "aviso" | "erro";
 
@@ -85,6 +94,22 @@ export interface Plugin3dx {
   /* estatisticas, nos: já filtrados pelo ambiente pedido (sem filtro = ambos) */
   estatisticas: EstatisticasPlugin3dx;
   nos: NoPlugin3dx[];
+  /* só no gerador de miniaturas (thumbnail-builder): ritmo das últimas 24 h e previsão da fila */
+  ritmo?: RitmoGerador3dx;
+}
+
+/*
+ * Ritmo do gerador de miniaturas nas últimas 24 h, contando só o tempo em que ele estava gerando (soma da duração
+ * dos lotes + a pausa entre lotes configurada), para a previsão não cair quando a fila ficou vazia.
+ */
+export interface RitmoGerador3dx {
+  lotes24h: number;
+  itens24h: number;
+  geradas24h: number;
+  /* null = menos de 3 itens em 24 h (pouco para estimar) */
+  itensPorHora: number | null;
+  /* minutos para esvaziar a fila atual nesse ritmo; null = sem ritmo ou fila vazia */
+  minutosParaEsvaziar: number | null;
 }
 
 export interface EventoPlugin3dx {
@@ -191,7 +216,21 @@ export type AcaoManual3dx = { ambiente: Ambiente3dx } & (
   | { plugin: "replace-revision"; acao: "reprocessar"; nome: string }
   | { plugin: "drawing-config-link"; acao: "reprocessar"; nome: string }
   | { plugin: "drawing-config-link"; acao: "varredura"; limite: number }
+  /* Miniaturas: busca no período (datas AAAA-MM-DD) e manda os itens sem miniatura para o gerador. */
+  | { plugin: "thumbnail-discovery"; acao: "carga_antiga"; de: string; ate: string; maxItens: number }
+  /* Miniaturas: manda um item (última revisão) para o gerador, mesmo que já tenha miniatura. */
+  | { plugin: "thumbnail-discovery"; acao: "gerar"; nome: string }
 );
+
+/* O que a carga antiga de miniaturas ainda deixa na fila de um ambiente. */
+export interface CargaAntigaPendente3dx {
+  /* itens pendentes no gerador (gatilho carga_antiga) */
+  itens: number;
+  /* buscas de carga antiga pedidas no Portal que ainda não começaram */
+  buscas: number;
+  /* buscas em andamento (não dá para cancelar: continuam mandando itens até terminar) */
+  buscasRodando: number;
+}
 
 export interface Destinatario3dx {
   id: string;
@@ -230,7 +269,15 @@ export const EVENTOS_AVISO_3DX: Record<
     descricao: "Resumo: peça liberada, conjuntos atualizados e revisões que viraram obsoletas.",
   },
   falha: {
-    plugins: ["duplicate-title", "replace-revision", "drawing-config-link", "maturity-state", "advanced-duplicate"],
+    plugins: [
+      "duplicate-title",
+      "replace-revision",
+      "drawing-config-link",
+      "maturity-state",
+      "advanced-duplicate",
+      "thumbnail-discovery",
+      "thumbnail-builder",
+    ],
     label: "Falha do plugin",
     descricao: "Execução terminou em falha ou parcial (algum objeto não foi tratado).",
   },

@@ -90,6 +90,8 @@ interface NoPluginRow {
   autoteste_detalhe: string | null;
   aviso_estado: string | null;
   segundos_sem_contato: number;
+  /* "agente" = agente de miniaturas no Windows (não é nó do 3DSpace) */
+  core_versao: string | null;
 }
 
 // ------------------------------------------------------------------ rede
@@ -295,7 +297,7 @@ async function verificarNosPlugins(): Promise<{ total: number; mudancas: Mudanca
   const pool = await getSqlServerPool();
   const nos = await pool.request().query<NoPluginRow>(`
     SELECT n.[plugin_chave], p.[nome] AS [plugin_nome], n.[no], n.[ambiente], n.[autoteste], n.[autoteste_detalhe],
-      n.[aviso_estado], DATEDIFF(SECOND, n.[ultimo_contato], SYSDATETIME()) AS [segundos_sem_contato]
+      n.[aviso_estado], DATEDIFF(SECOND, n.[ultimo_contato], SYSDATETIME()) AS [segundos_sem_contato], n.[core_versao]
     FROM dbo.portal_3dx_plugins_nos n
     JOIN dbo.portal_3dx_plugins p ON p.[chave] = n.[plugin_chave];
   `);
@@ -317,14 +319,27 @@ async function verificarNosPlugins(): Promise<{ total: number; mudancas: Mudanca
     if (no.aviso_estado === null && estado === "ok") continue; // primeira vez, tudo certo: sem aviso
 
     const base = { ambiente: no.ambiente, pluginChave: no.plugin_chave, no: no.no };
+    const agente = no.core_versao === "agente";
     if (estado === "sem_contato") {
       mudancas.push({
         ...base,
         nivel: "erro",
-        titulo: `${no.plugin_nome}: sem contato no nó ${no.no}`,
+        titulo: `${no.plugin_nome}: sem contato ${agente ? "com o agente" : "no nó"} ${no.no}`,
+        texto: agente
+          ? `Nenhum sinal do agente há ${Math.round(no.segundos_sem_contato / 60)} min. Causas comuns: máquina ` +
+            "Windows desligada ou reiniciada sem ninguém logado (a tarefa agendada do agente só sobe no logon), " +
+            "agente parado com agente.cmd --parar ou máquina sem acesso ao banco do Portal."
+          : `Nenhum heartbeat há ${Math.round(no.segundos_sem_contato / 60)} min. Causas comuns: 3DSpace parado, ` +
+            "jar removido por um hotfix/redeploy (conferir se os jars estão no STAGING) ou nó sem acesso ao banco do Portal.",
+      });
+    } else if (estado === "incompativel" && agente) {
+      mudancas.push({
+        ...base,
+        nivel: "erro",
+        titulo: `${no.plugin_nome}: autoteste do agente falhou em ${no.no}`,
         texto:
-          `Nenhum heartbeat há ${Math.round(no.segundos_sem_contato / 60)} min. Causas comuns: 3DSpace parado, ` +
-          "jar removido por um hotfix/redeploy (conferir se os jars estão no STAGING) ou nó sem acesso ao banco do Portal.",
+          "O agente não gera miniaturas enquanto o autoteste da máquina falhar (app 3DEXPERIENCE, sessão gráfica, " +
+          `licença ou pausa por falha do ambiente).\nDetalhe: ${no.autoteste_detalhe ?? "?"}`,
       });
     } else if (estado === "incompativel") {
       mudancas.push({
