@@ -46,7 +46,7 @@ export function TerminalFabricaPainel({ usuarios, onFeedback }: TerminalFabricaP
       />
 
       <div style={{ marginTop: 20 }}>
-        {aba === "buscas" && <TerminalFabricaBuscasPainel />}
+        {aba === "buscas" && <TerminalFabricaBuscasPainel onFeedback={onFeedback} />}
 
         {aba === "impressao" && (
           <TerminalFabricaImpressaoPainel usuarios={usuarios} onFeedback={onFeedback} />

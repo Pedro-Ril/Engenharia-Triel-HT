@@ -38,7 +38,10 @@ import type {
   CriptografiaSmtp,
   Empresa,
   EmpresaComCatalogo,
+  FiltrosBuscasTerminalFabrica,
   ImpressaoTerminal,
+  OpcoesFiltroBuscas,
+  RelatorioBuscasTerminalFabrica,
   ItensMateriaPrimaCachePaginados,
   LogSincronizacaoMateriaPrima,
   PermissaoImpressaoTerminal,
@@ -535,23 +538,37 @@ export interface BuscasTerminalFabricaData {
   resumo: ResumoBuscasTerminalFabrica;
 }
 
+function queryFiltrosBuscas(filtros: FiltrosBuscasTerminalFabrica): URLSearchParams {
+  const query = new URLSearchParams();
+  if (filtros.de) query.set("de", filtros.de);
+  if (filtros.ate) query.set("ate", filtros.ate);
+  for (const origem of filtros.origens) query.append("origem", origem);
+  for (const usuario of filtros.usuarios) query.append("usuario", usuario);
+  return query;
+}
+
 export async function buscarBuscasTerminalFabrica(params: {
   pagina: number;
   porPagina: number;
-}): Promise<BuscasTerminalFabricaData> {
-  const query = new URLSearchParams({
-    pagina: String(params.pagina),
-    porPagina: String(params.porPagina),
-  });
+  filtros: FiltrosBuscasTerminalFabrica;
+}): Promise<ApiEnvelope<BuscasTerminalFabricaData>> {
+  const query = queryFiltrosBuscas(params.filtros);
+  query.set("pagina", String(params.pagina));
+  query.set("porPagina", String(params.porPagina));
   const response = await fetch(`/api/admin/terminal-fabrica/buscas?${query.toString()}`);
-  const body = await parseResponse<BuscasTerminalFabricaData>(response);
-  return (
-    body.data ?? {
-      buscas: [],
-      total: 0,
-      resumo: { totalBuscas: 0, buscasHoje: 0, naoEncontrados: 0 },
-    }
-  );
+  return parseResponse<BuscasTerminalFabricaData>(response);
+}
+
+export async function buscarOpcoesFiltroBuscasTerminal(): Promise<ApiEnvelope<OpcoesFiltroBuscas>> {
+  const response = await fetch("/api/admin/terminal-fabrica/buscas/opcoes");
+  return parseResponse<OpcoesFiltroBuscas>(response);
+}
+
+export async function buscarRelatorioBuscasTerminal(
+  filtros: FiltrosBuscasTerminalFabrica
+): Promise<ApiEnvelope<RelatorioBuscasTerminalFabrica>> {
+  const response = await fetch(`/api/admin/terminal-fabrica/buscas/relatorio?${queryFiltrosBuscas(filtros).toString()}`);
+  return parseResponse<RelatorioBuscasTerminalFabrica>(response);
 }
 
 /*

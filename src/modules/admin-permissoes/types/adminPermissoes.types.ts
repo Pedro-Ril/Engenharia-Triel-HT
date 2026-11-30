@@ -80,12 +80,57 @@ export interface BuscaTerminalFabrica {
   buscadoEm: string;
   usuarioNome: string | null;
   ipOrigem: string | null;
+  /* Nome do aparelho da TV que tem hoje esse IP (ex.: TERMINALVE02). */
+  terminalNome: string | null;
 }
 
 export interface ResumoBuscasTerminalFabrica {
   totalBuscas: number;
   buscasHoje: number;
   naoEncontrados: number;
+}
+
+/* Espelha src/lib/auth/terminal-fabrica-buscas.ts (filtros, opções e relatório). */
+export const ORIGEM_SEM_IP = "sem-origem";
+export const USUARIO_ANONIMO = "anonimo";
+
+export interface FiltrosBuscasTerminalFabrica {
+  de: string | null;
+  ate: string | null;
+  /* Múltipla escolha; vazio = todas/todos. */
+  origens: string[];
+  usuarios: string[];
+}
+
+export interface OpcoesFiltroBuscas {
+  origens: { ip: string | null; terminalNome: string | null; buscas: number }[];
+  usuarios: { usuarioId: string | null; nome: string | null; buscas: number }[];
+}
+
+export interface RelatorioBuscasTerminalFabrica {
+  resumo: {
+    totalBuscas: number;
+    encontrados: number;
+    naoEncontrados: number;
+    codigosDistintos: number;
+    usuariosIdentificados: number;
+    buscasAnonimas: number;
+    origens: number;
+    primeiraBusca: string | null;
+    ultimaBusca: string | null;
+  };
+  porOrigem: {
+    ip: string | null;
+    terminalNome: string | null;
+    buscas: number;
+    naoEncontrados: number;
+    ultimaBusca: string;
+  }[];
+  porUsuario: { nome: string | null; buscas: number; naoEncontrados: number; ultimaBusca: string }[];
+  porDia: { dia: string; buscas: number; naoEncontrados: number }[];
+  maisBuscados: { codigo: string; buscas: number; naoEncontrados: number; ultimaBusca: string }[];
+  codigosNaoEncontrados: { codigo: string; buscas: number; ultimaBusca: string }[];
+  detalhe: BuscaTerminalFabrica[];
 }
 
 /* Espelha src/lib/terminal-fabrica/impressao.ts. */
