@@ -65,6 +65,7 @@ export function AbrirChamadoPage({
   const [categoriaId, setCategoriaId] = useState("");
   const [prioridade, setPrioridade] = useState("");
   const [titulo, setTitulo] = useState("");
+  const [patrimonio, setPatrimonio] = useState("");
   const [descricao, setDescricao] = useState("");
   const [descricaoTexto, setDescricaoTexto] = useState("");
   const imagensColadas = useImagensColadas();
@@ -191,6 +192,7 @@ export function AbrirChamadoPage({
       formData.append("categoriaId", categoriaId);
       formData.append("prioridade", prioridade);
       formData.append("titulo", titulo);
+      if (patrimonio.trim()) formData.append("patrimonio", patrimonio.trim());
       imagensColadas.anexarAoFormulario(formData, "descricao", descricao);
 
       if (!usuarioLogado) {
@@ -281,6 +283,7 @@ export function AbrirChamadoPage({
                 onClick={() => {
                   setNumeroCriado(null);
                   setTitulo("");
+                  setPatrimonio("");
                   setDescricao("");
                   setDescricaoTexto("");
                   setAnexos([]);
@@ -489,14 +492,26 @@ export function AbrirChamadoPage({
             </Field>
           </FormGrid>
 
-          <Field label="Título" required hint={`${titulo.length}/200 caracteres`}>
-            <Input
-              value={titulo}
-              maxLength={200}
-              placeholder="Resuma o problema em poucas palavras"
-              onChange={(event) => setTitulo(event.target.value)}
-            />
-          </Field>
+          {/* Título largo e patrimônio estreito na mesma linha (no celular, um embaixo do outro). */}
+          <div className={styles.linhaTituloPatrimonio}>
+            <Field label="Título" required hint={`${titulo.length}/200 caracteres`}>
+              <Input
+                value={titulo}
+                maxLength={200}
+                placeholder="Resuma o problema em poucas palavras"
+                onChange={(event) => setTitulo(event.target.value)}
+              />
+            </Field>
+
+            <Field label="Nº de patrimônio" hint="opcional — a etiqueta do equipamento, se houver">
+              <Input
+                value={patrimonio}
+                maxLength={50}
+                placeholder="Ex.: 001234"
+                onChange={(event) => setPatrimonio(event.target.value)}
+              />
+            </Field>
+          </div>
 
           <Field
             label="Descrição"

@@ -98,6 +98,8 @@ export interface Chamado extends ChamadoResumo {
   resolvidoEm: string | null;
   fechadoEm: string | null;
   dataPrevistaConclusao: string | null;
+  /* Nº de patrimônio do equipamento, informado (opcionalmente) na abertura. */
+  patrimonio: string | null;
   criadoPorUsuarioId: string | null;
   criadoPorNome: string | null;
   /* Nome cadastrado da empresa (o `empresa` é o código); sem cadastro, o próprio código. */

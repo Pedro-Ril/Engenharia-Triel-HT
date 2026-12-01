@@ -376,6 +376,8 @@ export function ChamadoDetalhePage({
           chamado.empresa ? ` · ${chamado.empresaNome ?? chamado.empresa}` : ""
         }${
           chamado.unidade ? ` · ${chamado.unidade}` : ""
+        }${
+          chamado.patrimonio ? ` · Patrimônio ${chamado.patrimonio}` : ""
         } · aberto por ${chamado.solicitanteNome}${
           chamado.criadoPorNome ? ` (registrado por ${chamado.criadoPorNome})` : ""
         } em ${formatarData(chamado.criadoEm)}`}

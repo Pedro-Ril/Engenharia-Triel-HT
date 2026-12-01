@@ -234,6 +234,20 @@
   gap: 8px;
 }
 
+/* Abertura: Título largo + Nº de patrimônio estreito na mesma linha. */
+.linhaTituloPatrimonio {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 280px);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .linhaTituloPatrimonio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .copiaChip {
   display: inline-flex;
   align-items: center;

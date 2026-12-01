@@ -376,7 +376,7 @@ export function FilaAtendimentoPage({
               <Field label="Buscar">
                 <Input
                   value={buscaDigitada}
-                  placeholder="Título, solicitante ou número"
+                  placeholder="Título, solicitante, número ou patrimônio"
                   onChange={(event) => setBuscaDigitada(event.target.value)}
                 />
               </Field>

@@ -251,6 +251,8 @@ export interface Chamado extends ChamadoResumo {
   resolvidoEm: string | null;
   fechadoEm: string | null;
   dataPrevistaConclusao: string | null;
+  /* Nº de patrimônio do equipamento, informado (opcionalmente) na abertura. */
+  patrimonio: string | null;
   /* Quem de fato abriu, quando diferente do solicitante (delegação/"abrir em nome de") -- null no caso de sempre (abriu para si mesmo). */
   criadoPorUsuarioId: string | null;
   criadoPorNome: string | null;
@@ -293,6 +295,7 @@ const colunasChamado = `
   CONVERT(VARCHAR(33), c.[resolvido_em], 126) AS [resolvido_em],
   CONVERT(VARCHAR(33), c.[fechado_em], 126) AS [fechado_em],
   CONVERT(VARCHAR(10), c.[data_prevista_conclusao], 126) AS [data_prevista_conclusao],
+  c.[patrimonio],
   CONVERT(VARCHAR(36), c.[criado_por_usuario_id]) AS [criado_por_usuario_id],
   criadoPor.[nome_exibicao] AS [criado_por_nome]
 `;
@@ -331,6 +334,7 @@ interface ChamadoRow {
   resolvido_em: string | null;
   fechado_em: string | null;
   data_prevista_conclusao: string | null;
+  patrimonio: string | null;
   criado_por_usuario_id: string | null;
   criado_por_nome: string | null;
   /* Só na busca do chamado (buscarChamadoPorNumero). */
@@ -364,6 +368,7 @@ function mapChamadoRow(row: ChamadoRow): Chamado {
     resolvidoEm: row.resolvido_em,
     fechadoEm: row.fechado_em,
     dataPrevistaConclusao: row.data_prevista_conclusao,
+    patrimonio: row.patrimonio,
     criadoPorUsuarioId: row.criado_por_usuario_id,
     criadoPorNome: row.criado_por_nome,
     mensagens: [],
@@ -418,6 +423,8 @@ export interface CriarChamadoParams {
   unidade: { id: string; nome: string } | null;
   /* Foto do departamento (grupo "GRUPO X" do AD) do usuário no momento da abertura — null se anônimo ou sem grupo de setor. */
   solicitanteDepartamento: string | null;
+  /* Nº de patrimônio do equipamento -- opcional, texto livre (ver 0183_chamados_patrimonio.sql). */
+  patrimonio: string | null;
   ipOrigem: string | null;
   anexos: NovoAnexo[];
   /* Quem de fato abriu, só quando diferente do solicitante (abertura delegada por um atendente/admin) — null no caso de sempre. */
@@ -458,6 +465,7 @@ export async function criarChamado(
       sql.NVarChar(200),
       params.solicitanteDepartamento
     );
+    insertChamado.input("patrimonio", sql.NVarChar(50), params.patrimonio);
     insertChamado.input("ipOrigem", sql.VarChar(64), params.ipOrigem);
     insertChamado.input("criadoPorUsuarioId", sql.UniqueIdentifier, params.criadoPorUsuarioId);
 
@@ -466,11 +474,11 @@ export async function criarChamado(
     try {
       chamadoResult = await insertChamado.query<{ id: string; numero: number }>(`
         INSERT INTO dbo.portal_chamados
-          ([setor_id], [categoria_id], [prioridade], [titulo], [solicitante_usuario_id], [solicitante_nome], [solicitante_contato], [empresa], [unidade_id], [unidade], [solicitante_departamento], [ip_origem], [criado_por_usuario_id])
+          ([setor_id], [categoria_id], [prioridade], [titulo], [solicitante_usuario_id], [solicitante_nome], [solicitante_contato], [empresa], [unidade_id], [unidade], [solicitante_departamento], [patrimonio], [ip_origem], [criado_por_usuario_id])
         OUTPUT
           CONVERT(VARCHAR(36), INSERTED.[id]) AS [id],
           INSERTED.[numero] AS [numero]
-        VALUES (@setorId, @categoriaId, @prioridade, @titulo, @solicitanteUsuarioId, @solicitanteNome, @solicitanteContato, @empresa, @unidadeId, @unidade, @solicitanteDepartamento, @ipOrigem, @criadoPorUsuarioId);
+        VALUES (@setorId, @categoriaId, @prioridade, @titulo, @solicitanteUsuarioId, @solicitanteNome, @solicitanteContato, @empresa, @unidadeId, @unidade, @solicitanteDepartamento, @patrimonio, @ipOrigem, @criadoPorUsuarioId);
       `);
     } catch (error) {
       if (error instanceof Error && /FK_portal_chamados_setor/i.test(error.message)) {
@@ -905,7 +913,7 @@ export async function listarFilaAtendimento(
   if (filtros.busca) {
     request.input("busca", sql.NVarChar(200), `%${filtros.busca}%`);
     condicoes.push(
-      `(c.[titulo] LIKE @busca OR c.[solicitante_nome] LIKE @busca OR CAST(c.[numero] AS NVARCHAR(20)) LIKE @busca)`
+      `(c.[titulo] LIKE @busca OR c.[solicitante_nome] LIKE @busca OR CAST(c.[numero] AS NVARCHAR(20)) LIKE @busca OR c.[patrimonio] LIKE @busca)`
     );
   }
 

@@ -53,6 +53,8 @@ async function handlePOST(request: Request) {
     const prioridade = requiredPrioridade(formData.get("prioridade"));
     const titulo = requiredText(formData.get("titulo"), "título", 200);
     const descricao = await lerMensagemFormData(formData, "descricao", "descrição");
+    /* Opcional: nº de patrimônio do equipamento (texto livre, a etiqueta pode ter letras e zeros à esquerda). */
+    const patrimonio = optionalText(formData.get("patrimonio"), "nº de patrimônio", 50);
 
     let solicitante = usuario;
     let criadoPorUsuarioId: string | null = null;
@@ -109,6 +111,7 @@ async function handlePOST(request: Request) {
       empresa: solicitante?.codigoEmpresa ?? null,
       unidade,
       solicitanteDepartamento: solicitante?.departamento ?? null,
+      patrimonio,
       ipOrigem: extrairIpOrigem(request),
       anexos: [...anexos, ...descricao.imagens],
       criadoPorUsuarioId,
