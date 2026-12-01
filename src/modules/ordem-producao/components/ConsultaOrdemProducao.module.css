@@ -25,6 +25,12 @@
   width: min(320px, 100%);
 }
 
+.dicaBusca {
+  margin-top: -8px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
 /* No celular a busca ocupa a linha toda; o rolar até o resultado para um pouco acima do cartão. */
 .ancoraResultado {
   scroll-margin-top: 12px;

@@ -219,11 +219,7 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
             />
 
             <div className={styles.linhaBusca}>
-              <Field
-                label={modo === "op" ? "Nº da ordem de produção" : "Código do item"}
-                hint={modo === "item" ? "Termine com * para buscar pelo início do código (ex.: 2638*)." : undefined}
-                className={styles.campoBusca}
-              >
+              <Field label={modo === "op" ? "Nº da ordem de produção" : "Código do item"} className={styles.campoBusca}>
                 <Input
                   value={termo}
                   inputMode={modo === "op" ? "numeric" : undefined}
@@ -248,6 +244,11 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
                 Consultar
               </Button>
             </div>
+
+            {/* Fora do Field de propósito: dentro dele a dica aumenta o campo e o botão (alinhado pela base) desce. */}
+            {modo === "item" && (
+              <span className={styles.dicaBusca}>Termine com * para buscar pelo início do código (ex.: 2638*).</span>
+            )}
 
             {erro && <Alert variant="danger">{erro}</Alert>}
           </Stack>
