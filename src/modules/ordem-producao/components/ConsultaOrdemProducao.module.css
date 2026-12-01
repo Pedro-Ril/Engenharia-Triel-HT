@@ -1,0 +1,307 @@
+/* ------------------------------------------------------------------ busca */
+
+.empresa {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--bg-surface-soft);
+  border: 1px solid var(--border-soft);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.linhaBusca {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.campoBusca {
+  width: min(320px, 100%);
+}
+
+/* No celular a busca ocupa a linha toda; o rolar até o resultado para um pouco acima do cartão. */
+.ancoraResultado {
+  scroll-margin-top: 12px;
+}
+
+/* ------------------------------------------------------------------ cabeçalho da OP */
+
+.selos {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.infoGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 16px 24px;
+}
+
+.info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.infoLargo {
+  grid-column: 1 / -1;
+}
+
+.infoRotulo {
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.infoValor {
+  font-size: 0.92rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+/* OPs pai: um botão por OP, abre ela. */
+.chipsOp {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+  white-space: normal;
+}
+
+.chipOp {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--primary-soft-border);
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--text-soft);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.chipOp strong {
+  color: var(--primary);
+}
+
+.chipOp:hover,
+.chipOp:focus-visible {
+  background: var(--primary-soft-strong);
+  outline: none;
+}
+
+.resumoGrid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 1000px) {
+  .resumoGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ------------------------------------------------------------------ tabelas */
+
+.linhaClicavel {
+  cursor: pointer;
+}
+
+.linhaClicavel:hover,
+.linhaClicavel:focus-visible {
+  background: var(--bg-hover-brand);
+  outline: none;
+}
+
+.numeroOp {
+  color: var(--primary);
+}
+
+.semQuebra {
+  white-space: nowrap;
+}
+
+.descricaoLinha {
+  display: block;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.saldoAberto {
+  font-weight: 700;
+  color: var(--warning-text);
+}
+
+.totais {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  font-size: 0.86rem;
+  color: var(--text-soft);
+}
+
+.totais strong {
+  color: var(--text);
+}
+
+/* ------------------------------------------------------------------ celular: cartões no lugar das tabelas */
+
+.somenteCelular {
+  display: none;
+}
+
+.listaCartoes {
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* Cartão de OP (lista do item): o cartão inteiro é o botão. */
+.cartaoOp {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 40px 14px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 14px;
+  background: var(--bg-surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+.cartaoOp:active,
+.cartaoOp:focus-visible {
+  border-color: var(--primary-soft-border);
+  background: var(--bg-hover-brand);
+  outline: none;
+}
+
+.cartaoSeta {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  transform: translateY(-50%);
+  color: var(--text-faint);
+}
+
+.cartaoTopo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cartaoNumeros {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  font-size: 0.95rem;
+  font-weight: 700;
+}
+
+.cartaoNumeros small {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.cartaoRodape {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+/* Cartão de linha (roteiro, demandas, apontamentos). */
+.cartaoLinha {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--bg-surface-soft);
+}
+
+.cartaoTitulo {
+  font-size: 0.92rem;
+  color: var(--text);
+}
+
+.cartaoSubtitulo {
+  font-size: 0.84rem;
+  color: var(--text-soft);
+}
+
+.cartaoCampos {
+  margin: 4px 0 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+
+.cartaoCampos dt {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.cartaoCampos dd {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.nota {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 720px) {
+  .somenteDesktop {
+    display: none;
+  }
+
+  .somenteCelular {
+    display: flex;
+  }
+
+  .campoBusca {
+    width: 100%;
+  }
+
+  .linhaBusca .botaoBusca,
+  .botaoVoltar {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .infoGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px 16px;
+  }
+}
