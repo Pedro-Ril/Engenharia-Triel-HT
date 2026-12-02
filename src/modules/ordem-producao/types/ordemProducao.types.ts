@@ -157,3 +157,57 @@ export interface OrdensAbertas {
   limite: number | null;
   limiteAtingido: boolean;
 }
+
+/* ------------------------------------------------------------------ busca por equipamento */
+
+/*
+ * OP raiz da estrutura do equipamento. "EQUIPAMENTO": o item configurado
+ * tem o número na característica do configurador (nº do carro / nº de
+ * série). "LOTE": OP sem pai, ligada só pelo lote da raiz (ex.: o
+ * conjunto da carroceria, subconjuntos manuais do chassi).
+ */
+export interface RaizEquipamento {
+  numOrdem: string;
+  codItem: string | null;
+  descItem: string | null;
+  mascara: string | null;
+  caracteristica: string | null;
+  vinculo: string | null;
+  lote: string | null;
+  /* O lote junta mais de um equipamento (ex.: viaturas 2998 a 3002). */
+  loteCompartilhado: boolean;
+  situacao: string | null;
+  totalOrdens: number | null;
+}
+
+/* Uma OP no caminho da raiz até a OP encontrada. */
+export interface PassoCaminho {
+  numOrdem: string;
+  codItem: string | null;
+  descItem: string | null;
+  situacao: string | null;
+  nivel: number | null;
+}
+
+/* OP do item procurado, dentro da estrutura do equipamento. */
+export interface OrdemNaEstrutura extends OrdemProducaoResumo {
+  /* Distância até a raiz (0 = a própria raiz). */
+  nivel: number | null;
+  /* Da raiz até a OP, inclusive -- o caminho mais curto. */
+  caminho: PassoCaminho[];
+  /* Outras OPs desta estrutura que esta OP também atende (o MRP junta necessidades). */
+  outrosPaisNaEstrutura: number;
+  /* Ela (ou uma ascendente) também atende OP fora deste equipamento. */
+  compartilhada: boolean;
+}
+
+export interface BuscaEquipamento {
+  numEquipamento: string;
+  codItem: string;
+  raizes: RaizEquipamento[];
+  /* OPs distintas na estrutura inteira. */
+  totalOrdens: number;
+  limite: number | null;
+  limiteAtingido: boolean;
+  encontradas: OrdemNaEstrutura[];
+}

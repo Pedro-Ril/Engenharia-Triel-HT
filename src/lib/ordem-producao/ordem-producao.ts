@@ -2,8 +2,10 @@ import "server-only";
 
 import { ValidationError } from "@/lib/auth/errors";
 import { fetchMonitorado } from "@/lib/monitoramento/integracao-externa";
+import { montarOrdensEncontradas, type LinhaEstrutura } from "@/lib/ordem-producao/estrutura-equipamento";
 import type {
   ApontamentoOrdem,
+  BuscaEquipamento,
   DemandaOrdem,
   OperacaoRoteiroOrdem,
   OrdemPai,
@@ -12,6 +14,7 @@ import type {
   OrdemProducaoResumo,
   OrdensAbertas,
   PedidoOrdem,
+  RaizEquipamento,
   RecursoOrdem,
 } from "@/modules/ordem-producao/types/ordemProducao.types";
 
@@ -22,7 +25,9 @@ import type {
  *   - por número da OP -> detalhe (ordem, demandas, roteiro, apontamentos),
  *     em qualquer situação;
  *   - por código do item (exato, ou início com * no fim) -> só as OPs em
- *     aberto (TORDENS.FINAL = 0), resumidas, no máximo 200.
+ *     aberto (TORDENS.FINAL = 0), resumidas, no máximo 200;
+ *   - por equipamento + item -> as OPs do item na estrutura de OPs do
+ *     equipamento, com o caminho desde a raiz (ver estrutura-equipamento.ts).
  * Sempre na empresa do usuário logado (codEmpresaDoUsuario).
  *
  * Quem chama o ERP é o servidor do Portal (nunca o navegador). Os campos
@@ -297,6 +302,15 @@ export function validarCodigoItem(valor: string | null): string {
   return codigo;
 }
 
+/* Nº do carro / nº de série do equipamento -- regra da API do ERP: até 40 caracteres, sem # nem *. */
+export function validarNumeroEquipamento(valor: string | null): string {
+  const numeroEquipamento = (valor ?? "").trim();
+  if (!numeroEquipamento) throw new ValidationError("Informe o número do equipamento.");
+  if (numeroEquipamento.length > 40) throw new ValidationError("Número do equipamento: no máximo 40 caracteres.");
+  if (/[#*]/.test(numeroEquipamento)) throw new ValidationError("O número do equipamento não pode ter # nem *.");
+  return numeroEquipamento;
+}
+
 /*
  * A consulta é sempre na empresa do usuário: o "Código de empresa" do
  * cadastro dele no Portal (portal_usuarios.codigo_empresa) é o cod_emp do
@@ -325,6 +339,64 @@ export async function listarOrdensAbertasPorItem(codItem: string, codEmp: number
     total: typeof json?.total === "number" ? json.total : ordens.length,
     limite: typeof json?.limite === "number" ? json.limite : null,
     limiteAtingido: json?.limite_atingido === true,
+  };
+}
+
+/*
+ * OPs do item dentro da estrutura do equipamento (raiz pelo nº do carro /
+ * nº de série do configurador, descendo pelas OPs filhas até o fim), cada
+ * uma com o caminho desde a raiz. null = o equipamento não tem OP na
+ * empresa. A árvore inteira (até 3.000 linhas) fica aqui no servidor.
+ */
+export async function buscarItemNoEquipamento(
+  numEquipamento: string,
+  codItem: string,
+  codEmp: number,
+  usuarioId: string
+): Promise<BuscaEquipamento | null> {
+  const json = await consultarErp(
+    `/equipamento/${encodeURIComponent(numEquipamento)}`,
+    { cod_emp: String(codEmp), cod_item: codItem },
+    usuarioId
+  );
+  const dados = comoLista(json?.data).map(registro)[0];
+  if (!dados) return null;
+
+  const raizes: RaizEquipamento[] = lista(dados.get("raizes"))
+    .map((r) => ({
+      numOrdem: texto(r, "num_ordem") ?? "",
+      codItem: texto(r, "cod_item"),
+      descItem: texto(r, "desc_item"),
+      mascara: texto(r, "mascara"),
+      caracteristica: texto(r, "caracteristica"),
+      vinculo: texto(r, "vinculo"),
+      lote: texto(r, "lote"),
+      loteCompartilhado: booleano(r, "lote_compartilhado"),
+      situacao: texto(r, "situacao"),
+      totalOrdens: numero(r, "total_ordens"),
+    }))
+    .filter((r) => r.numOrdem);
+
+  const linhas: LinhaEstrutura[] = lista(dados.get("ordens")).map((r) => ({
+    ordem: paraResumo(r),
+    numOrdemPai: texto(r, "num_ordem_pai"),
+    nivel: numero(r, "nivel"),
+    paiForaDaArvore: booleano(r, "pai_fora_da_arvore"),
+    compartilhada: booleano(r, "compartilhada"),
+    bateCodItem: booleano(r, "bate_cod_item"),
+  }));
+  const queBatem = Array.isArray(dados.get("ordens_bate_cod_item"))
+    ? (dados.get("ordens_bate_cod_item") as unknown[]).map((v) => String(v).trim()).filter(Boolean)
+    : [];
+
+  return {
+    numEquipamento: texto(dados, "num_equipamento") ?? numEquipamento,
+    codItem,
+    raizes,
+    totalOrdens: numero(dados, "total_ordens") ?? new Set(linhas.map((l) => l.ordem.numOrdem)).size,
+    limite: numero(dados, "limite"),
+    limiteAtingido: booleano(dados, "limite_atingido"),
+    encontradas: montarOrdensEncontradas(linhas, queBatem),
   };
 }
 

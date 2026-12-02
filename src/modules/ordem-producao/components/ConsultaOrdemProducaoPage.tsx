@@ -25,40 +25,64 @@ import {
   TableRow,
 } from "@/components/ui/Table";
 
-import { buscarOrdemProducao, listarOrdensAbertas } from "../services/ordemProducao.service";
-import type { OrdemProducaoDetalhe, OrdemProducaoResumo, OrdensAbertas } from "../types/ordemProducao.types";
+import { buscarItemNoEquipamento, buscarOrdemProducao, listarOrdensAbertas } from "../services/ordemProducao.service";
+import type {
+  BuscaEquipamento,
+  OrdemNaEstrutura,
+  OrdemProducaoDetalhe,
+  OrdemProducaoResumo,
+  OrdensAbertas,
+  PassoCaminho,
+} from "../types/ordemProducao.types";
 import { formatarData, formatarNumero, juntar, ordemAtrasada, prazoOrdem } from "../utils/formatar";
 import styles from "./ConsultaOrdemProducao.module.css";
-import { OrdemProducaoDetalheView } from "./OrdemProducaoDetalheView";
+import { OrdemProducaoDetalheView, Situacao } from "./OrdemProducaoDetalheView";
 
-type ModoBusca = "op" | "item";
+type ModoBusca = "op" | "item" | "equipamento";
 
 interface ConsultaOrdemProducaoPageProps {
   opInicial: string;
   itemInicial: string;
+  equipInicial: string;
   /* Empresa do cadastro do usuário (= cod_emp do ERP); sem ela não há consulta. */
   codigoEmpresa: string | null;
   nomeEmpresa: string | null;
 }
 
+function modoInicial({ opInicial, itemInicial, equipInicial }: ConsultaOrdemProducaoPageProps): ModoBusca {
+  if (opInicial) return "op";
+  if (equipInicial) return "equipamento";
+  return itemInicial ? "item" : "op";
+}
+
 /*
- * Consulta Ordem de Produção: pelo número da OP (qualquer situação) ou
- * pelo código do item (só OPs em aberto, numa lista para escolher; com *
- * no fim busca pelo início do código), sempre na empresa do usuário. A
- * busca vai para a URL (?op= / ?item=) para dar para mandar o link.
- * Feita para o celular também: abaixo de 720px as tabelas viram cartões
- * (ver .somenteDesktop/.somenteCelular).
+ * Consulta Ordem de Produção, sempre na empresa do usuário:
+ *   - pelo número da OP (qualquer situação);
+ *   - pelo código do item (só OPs em aberto, numa lista para escolher; com
+ *     * no fim busca pelo início do código);
+ *   - pelo equipamento + código do item: acha a OP do item dentro da
+ *     estrutura de OPs do equipamento (raiz pelo nº do carro / nº de série,
+ *     descendo pelas filhas) e mostra o caminho desde a raiz.
+ * A busca vai para a URL (?op= / ?item= / ?equip=&item=) para dar para
+ * mandar o link. Feita para o celular também: abaixo de 720px as tabelas
+ * viram cartões (ver .somenteDesktop/.somenteCelular).
  */
-export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpresa, nomeEmpresa }: ConsultaOrdemProducaoPageProps) {
-  const [modo, setModo] = useState<ModoBusca>(itemInicial && !opInicial ? "item" : "op");
+export function ConsultaOrdemProducaoPage(props: ConsultaOrdemProducaoPageProps) {
+  const { opInicial, itemInicial, equipInicial, codigoEmpresa, nomeEmpresa } = props;
+  const [modo, setModo] = useState<ModoBusca>(() => modoInicial(props));
   const [termo, setTermo] = useState(opInicial || itemInicial);
+  const [termoEquip, setTermoEquip] = useState(opInicial ? "" : equipInicial);
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   /* Busca por item: a lista de OPs abertas (e de qual busca ela é). */
   const [abertas, setAbertas] = useState<(OrdensAbertas & { busca: string }) | null>(null);
+  /* Busca por equipamento: as OPs do item na estrutura. */
+  const [equipamento, setEquipamento] = useState<BuscaEquipamento | null>(null);
+  /* Caminho na estrutura do equipamento da OP escolhida (raiz → ... → OP). */
+  const [caminho, setCaminho] = useState<PassoCaminho[] | null>(null);
   const [detalhe, setDetalhe] = useState<OrdemProducaoDetalhe | null>(null);
-  /* OPs abertas antes desta (navegando pelas OPs pai), para o "voltar". */
+  /* OPs abertas antes desta (navegando pelas OPs pai / caminho), para o "voltar". */
   const [historico, setHistorico] = useState<string[]>([]);
   const topoRef = useRef<HTMLDivElement>(null);
 
@@ -74,15 +98,32 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
     requestAnimationFrame(() => topoRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
   }
 
-  async function abrirOrdem(numOrdem: string, manterLista = false): Promise<boolean> {
+  function limparResultados() {
+    setDetalhe(null);
+    setAbertas(null);
+    setEquipamento(null);
+    setCaminho(null);
+    setHistorico([]);
+  }
+
+  /*
+   * `manterLista`: abriu a partir de uma lista (item/equipamento) ou de
+   * outra OP -- a lista fica para o "voltar". `urlDaBusca`: o link continua
+   * sendo o da busca (equipamento + item), não o da OP.
+   */
+  async function abrirOrdem(numOrdem: string, manterLista = false, urlDaBusca = false): Promise<boolean> {
     setCarregando(true);
     setErro(null);
-    if (!manterLista) setAbertas(null);
+    if (!manterLista) {
+      setAbertas(null);
+      setEquipamento(null);
+      setCaminho(null);
+    }
     try {
       const resultado = await buscarOrdemProducao(numOrdem);
       if (resultado.ok && resultado.data) {
         setDetalhe(resultado.data);
-        atualizarUrl({ op: numOrdem });
+        if (!urlDaBusca) atualizarUrl({ op: numOrdem });
         rolarParaResultado();
         return true;
       }
@@ -98,9 +139,7 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
   async function listarDoItem(codItem: string) {
     setCarregando(true);
     setErro(null);
-    setDetalhe(null);
-    setAbertas(null);
-    setHistorico([]);
+    limparResultados();
     try {
       const resultado = await listarOrdensAbertas(codItem);
       if (resultado.ok && resultado.data) {
@@ -117,34 +156,76 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
     }
   }
 
-  async function consultar(modoBusca: ModoBusca, valor: string) {
+  async function buscarNoEquipamento(numEquipamento: string, codItem: string) {
+    setCarregando(true);
+    setErro(null);
+    limparResultados();
+    let unica: OrdemNaEstrutura | null = null;
+    try {
+      const resultado = await buscarItemNoEquipamento(numEquipamento, codItem);
+      if (resultado.ok && resultado.data) {
+        setEquipamento(resultado.data);
+        atualizarUrl({ equip: numEquipamento, item: codItem });
+        /* Uma OP só: abre direto (o "voltar" leva ao resumo do equipamento). */
+        if (resultado.data.encontradas.length === 1) unica = resultado.data.encontradas[0];
+        else rolarParaResultado();
+      } else {
+        setErro(resultado.message ?? "Não foi possível consultar as ordens do equipamento.");
+      }
+    } catch {
+      setErro("Não foi possível falar com o servidor. Tente novamente.");
+    } finally {
+      setCarregando(false);
+    }
+    if (unica) {
+      setCaminho(unica.caminho);
+      await abrirOrdem(unica.numOrdem, true, true);
+    }
+  }
+
+  async function consultar(modoBusca: ModoBusca, valor: string, equip: string) {
     const limpo = valor.trim();
-    if (!limpo || semEmpresa || carregando) return;
+    if (semEmpresa || carregando) return;
+    if (modoBusca === "equipamento") {
+      const equipLimpo = equip.trim();
+      if (!equipLimpo) {
+        setErro("Informe o número do equipamento.");
+        return;
+      }
+      if (!limpo) {
+        setErro("Informe o código do item que você procura na estrutura do equipamento.");
+        return;
+      }
+      await buscarNoEquipamento(equipLimpo, limpo);
+      return;
+    }
+    if (!limpo) return;
     if (modoBusca === "op") {
       if (!/^\d+$/.test(limpo)) {
         setErro("O número da ordem de produção tem só números.");
         return;
       }
-      setHistorico([]);
-      setDetalhe(null);
+      limparResultados();
       await abrirOrdem(limpo);
     } else {
       await listarDoItem(limpo);
     }
   }
 
-  /* Link com ?op= / ?item= já abre a consulta -- uma vez, na montagem. */
+  /* Link com ?op= / ?item= / ?equip=&item= já abre a consulta -- uma vez, na montagem. */
   const consultouInicial = useRef(false);
   useEffect(() => {
     if (consultouInicial.current) return;
     consultouInicial.current = true;
-    if (opInicial || itemInicial) void consultar(opInicial ? "op" : "item", opInicial || itemInicial);
+    const inicial = modoInicial(props);
+    if (opInicial || itemInicial) void consultar(inicial, opInicial || itemInicial, equipInicial);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function trocarModo(valor: string) {
     setModo(valor as ModoBusca);
     setTermo("");
+    setTermoEquip("");
     setErro(null);
   }
 
@@ -153,7 +234,14 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
     await abrirOrdem(ordem.numOrdem, true);
   }
 
-  async function abrirOrdemPai(numOrdem: string) {
+  async function abrirDoEquipamento(ordem: { numOrdem: string; caminho: PassoCaminho[] }) {
+    setHistorico([]);
+    setCaminho(ordem.caminho);
+    await abrirOrdem(ordem.numOrdem, true, true);
+  }
+
+  /* Outra OP a partir da aberta (OP pai, passo do caminho): empilha a atual para o "voltar". */
+  async function abrirRelacionada(numOrdem: string) {
     const atual = detalhe?.ordem.numOrdem;
     if (await abrirOrdem(numOrdem, true)) {
       if (atual) setHistorico((h) => [...h, atual]);
@@ -168,6 +256,7 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
     }
     setDetalhe(null);
     if (abertas) atualizarUrl({ item: abertas.busca });
+    else if (equipamento) atualizarUrl({ equip: equipamento.numEquipamento, item: equipamento.codItem });
     rolarParaResultado();
   }
 
@@ -175,7 +264,17 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
     ? `Voltar à OP ${historico[historico.length - 1]}`
     : abertas
       ? `OPs do item ${abertas.busca}`
-      : null;
+      : equipamento
+        ? `Equipamento ${equipamento.numEquipamento} · item ${equipamento.codItem}`
+        : null;
+
+  /* O caminho só aparece enquanto a OP aberta está nele (navegar para uma OP pai de fora o esconde). */
+  const posicaoNoCaminho = detalhe && caminho ? caminho.findIndex((p) => p.numOrdem === detalhe.ordem.numOrdem) : -1;
+  const podeConsultar = Boolean(termo.trim()) && (modo !== "equipamento" || Boolean(termoEquip.trim()));
+
+  function aoTeclar(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.key === "Enter") void consultar(modo, termo, termoEquip);
+  }
 
   return (
     <PageContainer>
@@ -215,30 +314,43 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
               options={[
                 { value: "op", label: "Nº da OP" },
                 { value: "item", label: "Código do item", description: "Só OPs em aberto" },
+                { value: "equipamento", label: "Equipamento", description: "Item na estrutura do equipamento" },
               ]}
             />
 
             <div className={styles.linhaBusca}>
+              {modo === "equipamento" && (
+                <Field label="Nº do equipamento" className={styles.campoBusca}>
+                  <Input
+                    value={termoEquip}
+                    enterKeyHint="next"
+                    autoComplete="off"
+                    placeholder="Ex.: 1104"
+                    disabled={carregando || semEmpresa}
+                    onChange={(event) => setTermoEquip(event.target.value)}
+                    onKeyDown={aoTeclar}
+                  />
+                </Field>
+              )}
+
               <Field label={modo === "op" ? "Nº da ordem de produção" : "Código do item"} className={styles.campoBusca}>
                 <Input
                   value={termo}
                   inputMode={modo === "op" ? "numeric" : undefined}
                   enterKeyHint="search"
                   autoComplete="off"
-                  placeholder={modo === "op" ? "Ex.: 5501948" : "Ex.: 189041"}
+                  placeholder={modo === "op" ? "Ex.: 5501948" : modo === "item" ? "Ex.: 189041" : "Ex.: 150378"}
                   disabled={carregando || semEmpresa}
                   onChange={(event) => setTermo(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter") void consultar(modo, termo);
-                  }}
+                  onKeyDown={aoTeclar}
                 />
               </Field>
 
               <Button
                 className={styles.botaoBusca}
-                onClick={() => void consultar(modo, termo)}
+                onClick={() => void consultar(modo, termo, termoEquip)}
                 loading={carregando}
-                disabled={!termo.trim() || semEmpresa}
+                disabled={!podeConsultar || semEmpresa}
               >
                 <Search size={16} />
                 Consultar
@@ -246,7 +358,7 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
             </div>
 
             {/* Fora do Field de propósito: dentro dele a dica aumenta o campo e o botão (alinhado pela base) desce. */}
-            {modo === "item" && (
+            {modo !== "op" && (
               <span className={styles.dicaBusca}>Termine com * para buscar pelo início do código (ex.: 2638*).</span>
             )}
 
@@ -291,6 +403,14 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
           </Card>
         )}
 
+        {/* Busca por equipamento: raízes e OPs do item (some enquanto uma OP está aberta). */}
+        {equipamento && !detalhe && !carregando && (
+          <ResultadoEquipamento
+            resultado={equipamento}
+            onAbrir={(o) => void abrirDoEquipamento(o)}
+          />
+        )}
+
         {detalhe && !carregando && (
           <Stack gap={16}>
             {textoVoltar && (
@@ -301,10 +421,18 @@ export function ConsultaOrdemProducaoPage({ opInicial, itemInicial, codigoEmpres
                 </Button>
               </div>
             )}
+            {caminho && posicaoNoCaminho >= 0 && equipamento && (
+              <CaminhoEstrutura
+                numEquipamento={equipamento.numEquipamento}
+                caminho={caminho}
+                posicaoAtual={posicaoNoCaminho}
+                onAbrir={(numOrdem) => void abrirRelacionada(numOrdem)}
+              />
+            )}
             <OrdemProducaoDetalheView
               key={detalhe.ordem.numOrdem}
               detalhe={detalhe}
-              onAbrirOrdem={(numOrdem) => void abrirOrdemPai(numOrdem)}
+              onAbrirOrdem={(numOrdem) => void abrirRelacionada(numOrdem)}
             />
           </Stack>
         )}
@@ -326,6 +454,287 @@ function Prazo({ ordem }: { ordem: OrdemProducaoResumo }) {
     </>
   );
 }
+
+/* ------------------------------------------------------------------ equipamento */
+
+/*
+ * Raiz → ... → OP aberta. Cada passo acima da atual abre aquela OP (a de
+ * baixo fica no "voltar"); os passos abaixo continuam visíveis, para
+ * descer de novo pelo mesmo caminho.
+ */
+function CaminhoEstrutura({
+  numEquipamento,
+  caminho,
+  posicaoAtual,
+  onAbrir,
+}: {
+  numEquipamento: string;
+  caminho: PassoCaminho[];
+  posicaoAtual: number;
+  onAbrir: (numOrdem: string) => void;
+}) {
+  return (
+    <Card
+      title={`Caminho na estrutura do equipamento ${numEquipamento}`}
+      description={`Nível ${posicaoAtual} de ${caminho.length - 1} · da OP raiz até a OP do item.`}
+    >
+      <ol className={styles.caminho}>
+        {caminho.map((p, i) => {
+          const atual = i === posicaoAtual;
+          return (
+            <li key={`${p.numOrdem}-${i}`} className={styles.caminhoPasso}>
+              {i > 0 && <ChevronRight size={14} className={styles.caminhoSeta} aria-hidden />}
+              <button
+                type="button"
+                className={`${styles.chipOp} ${atual ? styles.chipOpAtual : ""}`}
+                disabled={atual}
+                aria-current={atual ? "step" : undefined}
+                title={atual ? "OP aberta" : `Abrir a OP ${p.numOrdem}${p.descItem ? ` · ${p.descItem}` : ""}`}
+                onClick={() => onAbrir(p.numOrdem)}
+              >
+                <strong>{p.numOrdem}</strong>
+                {p.codItem && <span>{p.codItem}</span>}
+                {p.situacao === "ENCERRADA" && <span>· encerrada</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </Card>
+  );
+}
+
+function ResultadoEquipamento({
+  resultado,
+  onAbrir,
+}: {
+  resultado: BuscaEquipamento;
+  onAbrir: (ordem: { numOrdem: string; caminho: PassoCaminho[] }) => void;
+}) {
+  const { numEquipamento, codItem, raizes, totalOrdens, encontradas } = resultado;
+  const loteCompartilhado = raizes.some((r) => r.loteCompartilhado);
+
+  return (
+    <Card
+      title={`Equipamento ${numEquipamento} · item ${codItem}`}
+      description={`${formatarNumero(totalOrdens)} OP(s) na estrutura do equipamento.`}
+    >
+      <Stack gap={16}>
+        <div className={styles.info}>
+          <span className={styles.infoRotulo}>{raizes.length > 1 ? `OPs raiz (${raizes.length})` : "OP raiz"}</span>
+          <span className={styles.chipsOp}>
+            {raizes.map((r) => (
+              <button
+                key={r.numOrdem}
+                type="button"
+                className={styles.chipOp}
+                title={juntar(r.descItem, r.mascara) ?? undefined}
+                onClick={() =>
+                  onAbrir({
+                    numOrdem: r.numOrdem,
+                    caminho: [
+                      { numOrdem: r.numOrdem, codItem: r.codItem, descItem: r.descItem, situacao: r.situacao, nivel: 0 },
+                    ],
+                  })
+                }
+              >
+                <strong>{r.numOrdem}</strong>
+                {r.codItem && <span>{r.codItem}</span>}
+                {r.vinculo === "LOTE" && <span>· pelo lote</span>}
+                {r.situacao === "ENCERRADA" && <span>· encerrada</span>}
+              </button>
+            ))}
+          </span>
+          {/* O mesmo número pode ser de linhas de produto diferentes: a descrição ajuda a saber qual é qual. */}
+          <span className={styles.nota}>
+            {raizes
+              .filter((r) => r.vinculo !== "LOTE")
+              .map((r) => juntar(r.codItem, r.descItem))
+              .filter(Boolean)
+              .join(" · ")}
+          </span>
+        </div>
+
+        {loteCompartilhado && (
+          <Alert variant="info">
+            O lote deste equipamento também é de outros equipamentos: parte das OPs atende a todos eles.
+          </Alert>
+        )}
+        {resultado.limiteAtingido && (
+          <Alert variant="warning">
+            A estrutura passou do limite de {formatarNumero(resultado.limite)} OPs do ERP: a busca pode não ter
+            chegado aos níveis mais baixos.
+          </Alert>
+        )}
+
+        {encontradas.length === 0 ? (
+          <EmptyState
+            title="Item fora da estrutura"
+            description={`Nenhuma OP do item ${codItem} na estrutura de OPs do equipamento ${numEquipamento}.`}
+          />
+        ) : (
+          <ListaEncontradas ordens={encontradas} mostrarItem={codItem.endsWith("*")} onAbrir={onAbrir} />
+        )}
+      </Stack>
+    </Card>
+  );
+}
+
+function paiNoCaminho(ordem: OrdemNaEstrutura): PassoCaminho | null {
+  return ordem.caminho.length > 1 ? ordem.caminho[ordem.caminho.length - 2] : null;
+}
+
+function NotasEstrutura({ ordem }: { ordem: OrdemNaEstrutura }) {
+  return (
+    <>
+      {ordem.outrosPaisNaEstrutura > 0 && (
+        <span className={styles.descricaoLinha}>
+          Atende também {ordem.outrosPaisNaEstrutura} outra(s) OP(s) desta estrutura
+        </span>
+      )}
+      {ordem.compartilhada && <span className={styles.descricaoLinha}>Compartilhada com outro equipamento</span>}
+    </>
+  );
+}
+
+function ListaEncontradas({
+  ordens,
+  mostrarItem,
+  onAbrir,
+}: {
+  ordens: OrdemNaEstrutura[];
+  mostrarItem: boolean;
+  onAbrir: (ordem: OrdemNaEstrutura) => void;
+}) {
+  return (
+    <>
+      <div className={styles.somenteDesktop}>
+        <Table minWidth={mostrarItem ? 1080 : 900}>
+          <TableHead>
+            <TableRow>
+              <TableHeaderCell>OP</TableHeaderCell>
+              {mostrarItem && <TableHeaderCell>Item</TableHeaderCell>}
+              <TableHeaderCell align="right">Nível</TableHeaderCell>
+              <TableHeaderCell>OP pai</TableHeaderCell>
+              <TableHeaderCell align="right">Quantidade</TableHeaderCell>
+              <TableHeaderCell align="right" title="Entrada da peça pronta no estoque">Produzida</TableHeaderCell>
+              <TableHeaderCell align="right">Saldo</TableHeaderCell>
+              <TableHeaderCell>Prazo</TableHeaderCell>
+              <TableHeaderCell>Situação</TableHeaderCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {ordens.map((o) => {
+              const pai = paiNoCaminho(o);
+              return (
+                <TableRow
+                  key={o.numOrdem}
+                  className={styles.linhaClicavel}
+                  tabIndex={0}
+                  role="button"
+                  onClick={() => onAbrir(o)}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      onAbrir(o);
+                    }
+                  }}
+                >
+                  <TableCell>
+                    <strong className={styles.numeroOp}>{o.numOrdem}</strong>
+                    <NotasEstrutura ordem={o} />
+                  </TableCell>
+                  {mostrarItem && (
+                    <TableCell>
+                      <strong>{o.codItem ?? "-"}</strong>
+                      {o.descItem && <span className={styles.descricaoLinha}>{o.descItem}</span>}
+                    </TableCell>
+                  )}
+                  <TableCell align="right">{o.nivel ?? "-"}</TableCell>
+                  <TableCell>
+                    {pai ? (
+                      <>
+                        {pai.numOrdem}
+                        {pai.codItem && <span className={styles.descricaoLinha}>{juntar(pai.codItem, pai.descItem)}</span>}
+                      </>
+                    ) : (
+                      "-"
+                    )}
+                  </TableCell>
+                  <TableCell align="right">
+                    {formatarNumero(o.qtde)}
+                    {o.unidMed ? ` ${o.unidMed}` : ""}
+                  </TableCell>
+                  <TableCell align="right">
+                    {formatarNumero(o.qtdeProduzida)}
+                    {o.qtdeAguardandoEntrada ? (
+                      <span className={styles.descricaoLinha}>+{formatarNumero(o.qtdeAguardandoEntrada)} aguardando entrada</span>
+                    ) : null}
+                  </TableCell>
+                  <TableCell align="right">{formatarNumero(o.qtdeSaldo)}</TableCell>
+                  <TableCell className={styles.semQuebra}>
+                    <Prazo ordem={o} />
+                  </TableCell>
+                  <TableCell>
+                    <Situacao codigo={o.situacao} descricao={o.situacaoDesc} />
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
+
+      {/* Celular: um cartão por OP, o cartão inteiro é o botão. */}
+      <div className={`${styles.somenteCelular} ${styles.listaCartoes}`}>
+        {ordens.map((o) => {
+          const pai = paiNoCaminho(o);
+          return (
+            <button key={o.numOrdem} type="button" className={styles.cartaoOp} onClick={() => onAbrir(o)}>
+              <span className={styles.cartaoTopo}>
+                <strong className={styles.numeroOp}>OP {o.numOrdem}</strong>
+                <span className={styles.selos}>
+                  {ordemAtrasada(o) && <Badge variant="warning">Atrasada</Badge>}
+                  <Situacao codigo={o.situacao} descricao={o.situacaoDesc} />
+                </span>
+              </span>
+              {mostrarItem && <span className={styles.cartaoSubtitulo}>{juntar(o.codItem, o.descItem)}</span>}
+              <span className={styles.cartaoNumeros}>
+                <span>
+                  <small>Qtde</small>
+                  {formatarNumero(o.qtde)}
+                  {o.unidMed ? ` ${o.unidMed}` : ""}
+                </span>
+                <span>
+                  <small>Produzida</small>
+                  {formatarNumero(o.qtdeProduzida)}
+                </span>
+                <span>
+                  <small>Saldo</small>
+                  {formatarNumero(o.qtdeSaldo)}
+                </span>
+              </span>
+              <span className={styles.cartaoRodape}>
+                <span>
+                  Nível {o.nivel ?? "-"}
+                  {pai ? ` · dentro da OP ${pai.numOrdem}${pai.codItem ? ` (${pai.codItem})` : ""}` : ""}
+                </span>
+                <span>Prazo: {formatarData(prazoOrdem(o))}</span>
+                {o.outrosPaisNaEstrutura > 0 && (
+                  <span>Atende também {o.outrosPaisNaEstrutura} outra(s) OP(s) desta estrutura</span>
+                )}
+                {o.compartilhada && <span>Compartilhada com outro equipamento</span>}
+              </span>
+              <ChevronRight size={18} className={styles.cartaoSeta} aria-hidden />
+            </button>
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
+/* ------------------------------------------------------------------ item */
 
 function ListaOrdens({
   ordens,

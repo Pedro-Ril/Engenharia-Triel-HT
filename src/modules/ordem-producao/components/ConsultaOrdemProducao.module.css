@@ -178,6 +178,40 @@
   outline: none;
 }
 
+/* Caminho na estrutura do equipamento: a OP aberta preenchida, sem clique. */
+.chipOp.chipOpAtual,
+.chipOp.chipOpAtual:hover {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--text-inverse);
+  cursor: default;
+}
+
+.chipOp.chipOpAtual strong {
+  color: var(--text-inverse);
+}
+
+.caminho {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 4px;
+}
+
+.caminhoPasso {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.caminhoSeta {
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
 .resumoGrid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

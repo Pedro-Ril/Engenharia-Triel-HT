@@ -1,4 +1,4 @@
-import type { OrdemProducaoDetalhe, OrdensAbertas } from "../types/ordemProducao.types";
+import type { BuscaEquipamento, OrdemProducaoDetalhe, OrdensAbertas } from "../types/ordemProducao.types";
 
 interface ApiEnvelope<T> {
   ok: boolean;
@@ -15,6 +15,16 @@ async function parseResponse<T>(response: Response): Promise<ApiEnvelope<T>> {
 /* A empresa não vai daqui: o servidor usa a do cadastro do usuário. */
 export async function listarOrdensAbertas(codItem: string): Promise<ApiEnvelope<OrdensAbertas>> {
   const response = await fetch(`/api/ordem-producao/abertas?codItem=${encodeURIComponent(codItem)}`);
+  return parseResponse(response);
+}
+
+export async function buscarItemNoEquipamento(
+  numEquipamento: string,
+  codItem: string
+): Promise<ApiEnvelope<BuscaEquipamento>> {
+  const response = await fetch(
+    `/api/ordem-producao/equipamento/${encodeURIComponent(numEquipamento)}?codItem=${encodeURIComponent(codItem)}`
+  );
   return parseResponse(response);
 }
 
