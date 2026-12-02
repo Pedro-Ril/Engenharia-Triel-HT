@@ -4,8 +4,13 @@ import { useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { CalendarClock, CheckCircle2, ClipboardList, Package } from "lucide-react";
 
+import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
+import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import Abrir3DPlayButton from "@/modules/cadastro-roteiro/components/Abrir3DPlayButton";
+import AbrirPdfItemButton from "@/modules/cadastro-roteiro/components/AbrirPdfItemButton";
+import { ArquivosItemCelular } from "./ArquivosItemCelular";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
 import { StatCard } from "@/components/ui/StatCard";
@@ -365,6 +370,7 @@ interface OrdemProducaoDetalheViewProps {
 export function OrdemProducaoDetalheView({ detalhe, onAbrirOrdem }: OrdemProducaoDetalheViewProps) {
   const { ordem, demandas, roteiro, apontamentos } = detalhe;
   const [aba, setAba] = useState("roteiro");
+  const [erroArquivo, setErroArquivo] = useState<string | null>(null);
 
   const atrasada = ordemAtrasada(ordem);
   const percentual = percentualProduzido(ordem);
@@ -383,9 +389,39 @@ export function OrdemProducaoDetalheView({ detalhe, onAbrirOrdem }: OrdemProduca
             ) : null}
             {atrasada && <Badge variant="warning">Atrasada</Badge>}
             <Situacao codigo={ordem.situacao} descricao={ordem.situacaoDesc} />
+            {/*
+              Os mesmos botões 2D/3D do Cadastro de Roteiro. O PDF vem pela
+              rota deste módulo (permissão da consulta, não a do roteiro);
+              o 3D pega a revisão mais recente do código no 3DX, já que o
+              ERP não informa revisão.
+            */}
+            {ordem.codItem && (
+              <span className={`${styles.arquivosItem} ${styles.somenteDesktop}`}>
+                <AbrirPdfItemButton codigo={ordem.codItem} apiBase="/api/ordem-producao" onErro={setErroArquivo} />
+                <Abrir3DPlayButton item={{ codigoNormalizado: ordem.codItem }} onErro={setErroArquivo} />
+              </span>
+            )}
           </div>
         }
       >
+        {erroArquivo && (
+          <Alert
+            variant="warning"
+            actions={
+              <Button variant="secondary" onClick={() => setErroArquivo(null)}>
+                Fechar
+              </Button>
+            }
+          >
+            {erroArquivo}
+          </Alert>
+        )}
+        {/* Celular: 2D/3D no formato da Consulta 2D / 3D (Terminal de Fábrica). */}
+        {ordem.codItem && (
+          <div className={`${styles.somenteCelular} ${styles.arquivosCelular}`}>
+            <ArquivosItemCelular key={ordem.codItem} codItem={ordem.codItem} />
+          </div>
+        )}
         <div className={styles.infoGrid}>
           <Info rotulo="Tipo">{ordem.tipoDesc ?? ordem.tipo ?? "-"}</Info>
           <Info rotulo="Emissão">{formatarData(ordem.dtEmissao)}</Info>

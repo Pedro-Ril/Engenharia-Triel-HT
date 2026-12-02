@@ -9,6 +9,8 @@ import { useModoAbertura } from "./ModoAberturaArquivos";
 type Props = {
     codigo: string;
     onErro: (mensagem: string) => void;
+    /* Rota do módulo que serve o PDF (padrão: Cadastro de Roteiro). */
+    apiBase?: string;
 };
 
 function DocumentIcon() {
@@ -26,7 +28,7 @@ function DocumentIcon() {
     );
 }
 
-export default function AbrirPdfItemButton({ codigo, onErro }: Props) {
+export default function AbrirPdfItemButton({ codigo, onErro, apiBase }: Props) {
     const modoAbertura = useModoAbertura();
     const [loading, setLoading] = useState(false);
     const [progresso, setProgresso] = useState(0);
@@ -67,7 +69,7 @@ export default function AbrirPdfItemButton({ codigo, onErro }: Props) {
                 });
             }, 250);
 
-            const pdfUrl = await buscarPdfDetalhamentoItem(codigo);
+            const pdfUrl = await buscarPdfDetalhamentoItem(codigo, undefined, apiBase);
 
             pararProgresso();
             setProgresso(100);

@@ -9,14 +9,18 @@ const API_BASE = "/api/terminal-fabrica";
  * sentido medir "progresso de download" (não existe uma fase
  * lenta de download pra acompanhar).
  */
-export async function buscarPdfDetalhamentoItem(codigo: string): Promise<ArrayBuffer> {
+/*
+ * `apiBase`: a Consulta Ordem de Produção usa o mesmo visualizador no
+ * celular, mas pela rota dela (com a permissão dela).
+ */
+export async function buscarPdfDetalhamentoItem(codigo: string, apiBase: string = API_BASE): Promise<ArrayBuffer> {
   const codigoLimpo = String(codigo || "").trim();
 
   if (!codigoLimpo) {
     throw new Error("Código do item inválido.");
   }
 
-  const response = await fetch(`${API_BASE}/item-pdf/${encodeURIComponent(codigoLimpo)}`, {
+  const response = await fetch(`${apiBase}/item-pdf/${encodeURIComponent(codigoLimpo)}`, {
     cache: "no-store",
   });
 
@@ -36,7 +40,7 @@ export async function buscarPdfDetalhamentoItem(codigo: string): Promise<ArrayBu
  * as folhas) — usada pra decidir se o botão "Ver desenho" fica
  * habilitado, já que nem todo item tem 2D e 3D ao mesmo tempo.
  */
-export async function verificarPdfDisponivel(codigo: string): Promise<boolean> {
+export async function verificarPdfDisponivel(codigo: string, apiBase: string = API_BASE): Promise<boolean> {
   const codigoLimpo = String(codigo || "").trim();
 
   if (!codigoLimpo) {
@@ -44,7 +48,7 @@ export async function verificarPdfDisponivel(codigo: string): Promise<boolean> {
   }
 
   const response = await fetch(
-    `${API_BASE}/item-pdf/${encodeURIComponent(codigoLimpo)}/existe`,
+    `${apiBase}/item-pdf/${encodeURIComponent(codigoLimpo)}/existe`,
     { cache: "no-store" }
   );
 

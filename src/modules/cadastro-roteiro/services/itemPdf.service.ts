@@ -1,8 +1,14 @@
 const API_BASE = "/api/cadastro-roteiro";
 
+/*
+ * `apiBase`: o mesmo PDF é servido por mais de um módulo, cada um com a
+ * sua permissão (Cadastro de Roteiro, Consulta Ordem de Produção). Quem
+ * chama escolhe a rota do módulo em que está.
+ */
 export async function buscarPdfDetalhamentoItem(
   codigo: string,
-  onProgress?: (percentual: number) => void
+  onProgress?: (percentual: number) => void,
+  apiBase: string = API_BASE
 ): Promise<string> {
   const codigoLimpo = String(codigo || "").trim();
 
@@ -10,7 +16,7 @@ export async function buscarPdfDetalhamentoItem(
     throw new Error("Código do item inválido.");
   }
 
-  const url = `${API_BASE}/item-pdf/${encodeURIComponent(codigoLimpo)}`;
+  const url = `${apiBase}/item-pdf/${encodeURIComponent(codigoLimpo)}`;
 
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();

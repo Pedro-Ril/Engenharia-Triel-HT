@@ -45,6 +45,74 @@
   flex-wrap: wrap;
 }
 
+/* Botões 2D/3D (os do Cadastro de Roteiro) ao lado dos selos. */
+.arquivosItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* O botão 2D vem com margin-left:auto (feito para a ponta da linha da árvore). */
+.arquivosItem > button {
+  margin-left: 0;
+}
+
+/* Celular: 2D/3D compactos, lado a lado, logo abaixo do cabeçalho da OP. */
+.arquivosCelular {
+  flex-direction: column;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.botoesArquivo {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.botaoArquivo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--primary-soft-border);
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.9rem;
+  font-weight: 700;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.botaoArquivo3D {
+  border-color: var(--info-border);
+  background: var(--info-bg);
+  color: var(--info-text);
+}
+
+.botaoArquivo:active:not(:disabled),
+.botaoArquivo:focus-visible {
+  background: var(--primary-soft-strong);
+  outline: none;
+}
+
+.botaoArquivo3D:active:not(:disabled),
+.botaoArquivo3D:focus-visible {
+  background: var(--info-bg-strong);
+}
+
+.botaoArquivo:disabled {
+  border-color: var(--border-soft);
+  background: var(--bg-surface-soft);
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
 .infoGrid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
