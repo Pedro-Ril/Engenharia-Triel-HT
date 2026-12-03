@@ -6,7 +6,6 @@ import {
   ArrowRightLeft,
   CheckCircle2,
   Lock,
-  Paperclip,
   RotateCcw,
   Trash2,
   UserCheck,
@@ -29,6 +28,8 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { RichTextEditor, RichTextViewer } from "@/components/ui/RichTextEditor";
 import { Stack } from "@/components/ui/Stack";
+
+import { AnexosMensagem } from "./AnexosMensagem";
 
 import {
   aceitarChamado,
@@ -635,20 +636,7 @@ export function ChamadoDetalhePage({
                   )}
 
                   {mensagem.anexos.length > 0 && (
-                    <div className={styles.mensagemAnexos}>
-                      {mensagem.anexos.map((anexo) => (
-                        <a
-                          key={anexo.id}
-                          className={styles.anexoChip}
-                          href={anexoHref(anexo.id, nomeConfirmado)}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          <Paperclip size={13} />
-                          {anexo.nomeArquivo}
-                        </a>
-                      ))}
-                    </div>
+                    <AnexosMensagem anexos={mensagem.anexos} hrefDe={(id) => anexoHref(id, nomeConfirmado)} />
                   )}
                 </div>
               )
