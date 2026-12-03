@@ -561,6 +561,57 @@ export async function buscarUsuariosNoDiretorioPorSamAccountNames(
   }
 }
 
+export interface NomesPessoaisAd {
+  nome: string | null;
+  sobrenome: string | null;
+  nomeExibicao: string | null;
+}
+
+/*
+ * Nome e sobrenome do AD (givenName/sn), além do nome de exibição, por
+ * sAMAccountName em minúsculo. Usado para achar a pasta pessoal do
+ * usuário no NAS (\\SERVIDORGERAL\homes), que é nomeada pela pessoa
+ * ("Pedro Ril"), não pelo login -- ver src/lib/transferencia/home.ts.
+ */
+export async function buscarNomesPessoaisNoDiretorio(
+  config: ConfiguracaoAd,
+  samAccountNames: string[]
+): Promise<Map<string, NomesPessoaisAd>> {
+  const resultado = new Map<string, NomesPessoaisAd>();
+  if (samAccountNames.length === 0) return resultado;
+
+  const client = new Client({ url: config.url });
+
+  try {
+    await client.bind(config.usuarioServico, config.senhaServico);
+
+    const filtroNomes = samAccountNames
+      .map((nome) => escapeFilter`(sAMAccountName=${nome})`)
+      .join("");
+
+    const { searchEntries } = await client.search(config.baseDn, {
+      scope: "sub",
+      filter: `(&(objectClass=user)(objectCategory=person)(|${filtroNomes}))`,
+      attributes: ["sAMAccountName", "givenName", "sn", "displayName"],
+    });
+
+    for (const entry of searchEntries) {
+      const samAccountName = toSingleString(entry.sAMAccountName);
+      if (!samAccountName) continue;
+
+      resultado.set(samAccountName.toLowerCase(), {
+        nome: toSingleString(entry.givenName),
+        sobrenome: toSingleString(entry.sn),
+        nomeExibicao: toSingleString(entry.displayName),
+      });
+    }
+
+    return resultado;
+  } finally {
+    await client.unbind();
+  }
+}
+
 /*
  * Confere, antes de salvar a configuração do AD, que dá pra
  * conectar com essas credenciais e que o(s) grupo(s) informados

@@ -1,5 +1,7 @@
 import type {
+  EnvioHome,
   ResumoAcessosTransferencia,
+  SituacaoHome,
   Transferencia,
   TransferenciaCriada,
 } from "../types/transferencia.types";
@@ -80,23 +82,58 @@ export interface DadosEnvioTransferencia {
 export function enviarTransferencia(
   dados: DadosEnvioTransferencia
 ): Promise<ApiEnvelope<TransferenciaCriada>> {
-  return new Promise((resolve) => {
-    const formData = new FormData();
-    formData.append("duracaoQuantidade", String(dados.duracaoQuantidade));
-    formData.append("duracaoUnidade", dados.duracaoUnidade);
-    formData.append("mensagem", dados.mensagem);
-    formData.append("enviarEmail", String(dados.enviarEmail));
-    formData.append("destinatarioEmail", dados.destinatarioEmail);
-    for (const arquivo of dados.arquivos) {
-      formData.append("arquivo", arquivo);
-    }
+  const formData = new FormData();
+  formData.append("duracaoQuantidade", String(dados.duracaoQuantidade));
+  formData.append("duracaoUnidade", dados.duracaoUnidade);
+  formData.append("mensagem", dados.mensagem);
+  formData.append("enviarEmail", String(dados.enviarEmail));
+  formData.append("destinatarioEmail", dados.destinatarioEmail);
+  for (const arquivo of dados.arquivos) {
+    formData.append("arquivo", arquivo);
+  }
 
+  return enviarComProgresso("/api/transferencia-arquivos/upload", formData, dados.onProgresso);
+}
+
+export async function buscarSituacaoHome(): Promise<SituacaoHome | null> {
+  const response = await fetch("/api/transferencia-arquivos/home");
+  const body: ApiEnvelope<SituacaoHome> = await response.json();
+  return body.data ?? null;
+}
+
+export async function salvarPreferenciaHome(salvarNaHome: boolean): Promise<ApiEnvelope<SituacaoHome>> {
+  const response = await fetch("/api/transferencia-arquivos/home", {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ salvarNaHome }),
+  });
+  return response.json();
+}
+
+/* Sem link: os arquivos vão direto para a pasta pessoal do usuário logado. */
+export function enviarParaHome(
+  arquivos: File[],
+  onProgresso?: (percentual: number) => void
+): Promise<ApiEnvelope<EnvioHome>> {
+  const formData = new FormData();
+  for (const arquivo of arquivos) {
+    formData.append("arquivo", arquivo);
+  }
+  return enviarComProgresso("/api/transferencia-arquivos/home/upload", formData, onProgresso);
+}
+
+function enviarComProgresso<T>(
+  url: string,
+  formData: FormData,
+  onProgresso?: (percentual: number) => void
+): Promise<ApiEnvelope<T>> {
+  return new Promise((resolve) => {
     const xhr = new XMLHttpRequest();
-    xhr.open("POST", "/api/transferencia-arquivos/upload");
+    xhr.open("POST", url);
 
     xhr.upload.addEventListener("progress", (event) => {
       if (event.lengthComputable) {
-        dados.onProgresso?.(Math.round((event.loaded / event.total) * 100));
+        onProgresso?.(Math.round((event.loaded / event.total) * 100));
       }
     });
 

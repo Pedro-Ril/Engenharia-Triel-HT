@@ -477,8 +477,27 @@ export interface TransferenciaConfig {
   pastaArmazenamento: string | null;
   duracaoMaximaHoras: number | null;
   urlPublica: string | null;
+  pastaHomes: string | null;
   atualizadoEm: string | null;
   atualizadoPor: string | null;
+}
+
+/* Espelho de VinculosHome (src/lib/transferencia/home.ts). */
+export interface VinculoHomeUsuario {
+  usuarioId: string;
+  samAccountName: string;
+  nomeExibicao: string;
+  departamento: string | null;
+  pastaAutomatica: string | null;
+  pastaVinculada: string | null;
+  vinculoQuebrado: boolean;
+  salvarNaHome: boolean;
+}
+
+export interface VinculosHome {
+  pastaHomes: string;
+  pastas: string[];
+  usuarios: VinculoHomeUsuario[];
 }
 
 export interface ChamadosConfig {

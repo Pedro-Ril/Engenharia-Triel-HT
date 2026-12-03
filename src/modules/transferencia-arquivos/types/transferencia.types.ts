@@ -23,7 +23,23 @@ export interface TransferenciaCriada extends Transferencia {
   avisoEmail: string | null;
 }
 
-export type TipoAcessoTransferencia = "pagina" | "download_arquivo" | "download_zip";
+/* Espelho de SituacaoHome (src/lib/transferencia/home.ts). */
+export type SituacaoHome =
+  | { configurado: false }
+  | {
+      configurado: true;
+      salvarNaHome: boolean;
+      pasta: { nome: string; caminhoDestino: string; origem: "manual" | "automatico" } | null;
+      aviso: string | null;
+    };
+
+export interface EnvioHome {
+  pasta: string;
+  arquivos: { nome: string; tamanhoBytes: number }[];
+  tamanhoTotalBytes: number;
+}
+
+export type TipoAcessoTransferencia ="pagina" | "download_arquivo" | "download_zip";
 
 export interface AcessoTransferencia {
   id: string;

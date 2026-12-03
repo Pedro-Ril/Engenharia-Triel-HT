@@ -9,6 +9,8 @@ export interface TransferenciaConfig {
   pastaArmazenamento: string | null;
   duracaoMaximaHoras: number | null;
   urlPublica: string | null;
+  /* Pasta com as homes de todos (ex: \\SERVIDORGERAL\homes). Vazia = opção "salvar na minha home" escondida. */
+  pastaHomes: string | null;
   atualizadoEm: string | null;
   atualizadoPor: string | null;
 }
@@ -17,8 +19,20 @@ interface TransferenciaConfigRow {
   pasta_armazenamento: string;
   duracao_maxima_horas: number | null;
   url_publica: string | null;
+  pasta_homes: string | null;
   atualizado_em: string;
   atualizado_por: string | null;
+}
+
+function mapConfigRow(row: TransferenciaConfigRow): TransferenciaConfig {
+  return {
+    pastaArmazenamento: row.pasta_armazenamento,
+    duracaoMaximaHoras: row.duracao_maxima_horas,
+    urlPublica: row.url_publica,
+    pastaHomes: row.pasta_homes,
+    atualizadoEm: row.atualizado_em,
+    atualizadoPor: row.atualizado_por,
+  };
 }
 
 export async function buscarConfigTransferencia(): Promise<TransferenciaConfig> {
@@ -29,6 +43,7 @@ export async function buscarConfigTransferencia(): Promise<TransferenciaConfig> 
       [pasta_armazenamento],
       [duracao_maxima_horas],
       [url_publica],
+      [pasta_homes],
       CONVERT(VARCHAR(33), [atualizado_em], 126) AS [atualizado_em],
       [atualizado_por]
     FROM dbo.portal_transferencia_config
@@ -42,18 +57,13 @@ export async function buscarConfigTransferencia(): Promise<TransferenciaConfig> 
       pastaArmazenamento: null,
       duracaoMaximaHoras: null,
       urlPublica: null,
+      pastaHomes: null,
       atualizadoEm: null,
       atualizadoPor: null,
     };
   }
 
-  return {
-    pastaArmazenamento: row.pasta_armazenamento,
-    duracaoMaximaHoras: row.duracao_maxima_horas,
-    urlPublica: row.url_publica,
-    atualizadoEm: row.atualizado_em,
-    atualizadoPor: row.atualizado_por,
-  };
+  return mapConfigRow(row);
 }
 
 export async function pastaArmazenamentoObrigatoria(): Promise<string> {
@@ -92,6 +102,7 @@ export async function salvarConfigTransferencia(params: {
   pastaArmazenamento: string;
   duracaoMaximaHoras: number | null;
   urlPublica: string | null;
+  pastaHomes: string | null;
   atualizadoPor: string;
 }): Promise<TransferenciaConfig> {
   const pool = await getSqlServerPool();
@@ -106,6 +117,7 @@ export async function salvarConfigTransferencia(params: {
   request.input("pastaArmazenamento", sql.NVarChar(300), params.pastaArmazenamento);
   request.input("duracaoMaximaHoras", sql.Int, params.duracaoMaximaHoras);
   request.input("urlPublica", sql.NVarChar(300), params.urlPublica);
+  request.input("pastaHomes", sql.NVarChar(300), params.pastaHomes);
   request.input("atualizadoPor", sql.NVarChar(150), params.atualizadoPor);
 
   const query = jaConfigurado
@@ -115,36 +127,31 @@ export async function salvarConfigTransferencia(params: {
         [pasta_armazenamento] = @pastaArmazenamento,
         [duracao_maxima_horas] = @duracaoMaximaHoras,
         [url_publica] = @urlPublica,
+        [pasta_homes] = @pastaHomes,
         [atualizado_em] = SYSDATETIME(),
         [atualizado_por] = @atualizadoPor
       OUTPUT
         INSERTED.[pasta_armazenamento],
         INSERTED.[duracao_maxima_horas],
         INSERTED.[url_publica],
+        INSERTED.[pasta_homes],
         CONVERT(VARCHAR(33), INSERTED.[atualizado_em], 126) AS [atualizado_em],
         INSERTED.[atualizado_por]
       WHERE [id] = 1;
     `
     : `
       INSERT INTO dbo.portal_transferencia_config
-        ([id], [pasta_armazenamento], [duracao_maxima_horas], [url_publica], [atualizado_por])
+        ([id], [pasta_armazenamento], [duracao_maxima_horas], [url_publica], [pasta_homes], [atualizado_por])
       OUTPUT
         INSERTED.[pasta_armazenamento],
         INSERTED.[duracao_maxima_horas],
         INSERTED.[url_publica],
+        INSERTED.[pasta_homes],
         CONVERT(VARCHAR(33), INSERTED.[atualizado_em], 126) AS [atualizado_em],
         INSERTED.[atualizado_por]
-      VALUES (1, @pastaArmazenamento, @duracaoMaximaHoras, @urlPublica, @atualizadoPor);
+      VALUES (1, @pastaArmazenamento, @duracaoMaximaHoras, @urlPublica, @pastaHomes, @atualizadoPor);
     `;
 
   const result = await request.query<TransferenciaConfigRow>(query);
-  const row = result.recordset[0];
-
-  return {
-    pastaArmazenamento: row.pasta_armazenamento,
-    duracaoMaximaHoras: row.duracao_maxima_horas,
-    urlPublica: row.url_publica,
-    atualizadoEm: row.atualizado_em,
-    atualizadoPor: row.atualizado_por,
-  };
+  return mapConfigRow(result.recordset[0]);
 }

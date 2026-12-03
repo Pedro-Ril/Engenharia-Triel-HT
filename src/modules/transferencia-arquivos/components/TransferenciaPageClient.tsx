@@ -1,7 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Ban, Copy, Download, Globe, Home, Info, Mail, Package, Pencil, Send, Trash2, User } from "lucide-react";
+import {
+  Ban,
+  Copy,
+  Download,
+  FolderInput,
+  Globe,
+  Home,
+  Info,
+  Mail,
+  Package,
+  Pencil,
+  Send,
+  Trash2,
+  User,
+} from "lucide-react";
 
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -24,6 +38,7 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
 import { Stack } from "@/components/ui/Stack";
+import { Switch } from "@/components/ui/Switch";
 import {
   Table,
   TableBody,
@@ -38,15 +53,20 @@ import { copiarParaAreaDeTransferencia } from "@/lib/utils/copiar-para-area-tran
 
 import {
   buscarAcessosTransferencia,
+  buscarSituacaoHome,
   editarExpiracaoTransferencia,
+  enviarParaHome,
   enviarTransferencia,
   excluirTransferencia,
   expirarTransferenciaAgora,
   listarMinhasTransferencias,
   reenviarLinkTransferencia,
+  salvarPreferenciaHome,
 } from "../services/transferencia.service";
 import type {
+  EnvioHome,
   ResumoAcessosTransferencia,
+  SituacaoHome,
   Transferencia,
   TransferenciaCriada,
 } from "../types/transferencia.types";
@@ -109,6 +129,16 @@ export function TransferenciaPageClient({ ehAdministrador }: TransferenciaPageCl
   const [progresso, setProgresso] = useState(0);
   const [ultimoEnvio, setUltimoEnvio] = useState<TransferenciaCriada | null>(null);
 
+  /*
+   * "Salvar na minha pasta pessoal": escolha lembrada no servidor -- uma
+   * vez marcada, todo envio vai para a home (sem link) até desmarcar.
+   * Só aparece quando o admin configurou a pasta das homes.
+   */
+  const [situacaoHome, setSituacaoHome] = useState<SituacaoHome | null>(null);
+  const [salvandoPreferenciaHome, setSalvandoPreferenciaHome] = useState(false);
+  const [ultimoEnvioHome, setUltimoEnvioHome] = useState<EnvioHome | null>(null);
+  const modoHome = Boolean(situacaoHome?.configurado && situacaoHome.salvarNaHome && situacaoHome.pasta);
+
   const [transferencias, setTransferencias] = useState<Transferencia[]>([]);
   const [carregandoLista, setCarregandoLista] = useState(true);
   const [pagina, setPagina] = useState(1);
@@ -159,7 +189,67 @@ export function TransferenciaPageClient({ ehAdministrador }: TransferenciaPageCl
     }
 
     carregar();
+    buscarSituacaoHome()
+      .then(setSituacaoHome)
+      .catch(() => setSituacaoHome(null));
   }, []);
+
+  async function handleAlternarHome(marcar: boolean) {
+    if (!situacaoHome?.configurado) return;
+
+    const anterior = situacaoHome;
+    setSituacaoHome({ ...situacaoHome, salvarNaHome: marcar });
+    setSalvandoPreferenciaHome(true);
+
+    try {
+      const resultado = await salvarPreferenciaHome(marcar);
+      if (resultado.ok && resultado.data) {
+        setSituacaoHome(resultado.data);
+      } else {
+        setSituacaoHome(anterior);
+        setToast({
+          open: true,
+          variant: "danger",
+          title: "Não foi possível salvar a escolha",
+          description: resultado.message ?? "Tente novamente em instantes.",
+        });
+      }
+    } catch {
+      setSituacaoHome(anterior);
+      setToast({ open: true, variant: "danger", title: "Não foi possível salvar a escolha" });
+    } finally {
+      setSalvandoPreferenciaHome(false);
+    }
+  }
+
+  async function handleEnviarParaHome() {
+    setEnviando(true);
+    setProgresso(0);
+    setUltimoEnvio(null);
+    setUltimoEnvioHome(null);
+
+    const resultado = await enviarParaHome(arquivos, setProgresso);
+
+    setEnviando(false);
+
+    if (resultado.ok && resultado.data) {
+      setUltimoEnvioHome(resultado.data);
+      setArquivos([]);
+      setToast({
+        open: true,
+        variant: "success",
+        title: resultado.data.arquivos.length === 1 ? "Arquivo salvo" : "Arquivos salvos",
+        description: "Já estão na sua pasta pessoal.",
+      });
+    } else {
+      setToast({
+        open: true,
+        variant: "danger",
+        title: "Não foi possível salvar",
+        description: resultado.message ?? "Tente novamente em instantes.",
+      });
+    }
+  }
 
   async function handleEnviar() {
     if (arquivos.length === 0) {
@@ -169,6 +259,11 @@ export function TransferenciaPageClient({ ehAdministrador }: TransferenciaPageCl
         title: "Selecione ao menos um arquivo",
         description: "Escolha os arquivos que deseja enviar antes de continuar.",
       });
+      return;
+    }
+
+    if (modoHome) {
+      await handleEnviarParaHome();
       return;
     }
 
@@ -196,6 +291,7 @@ export function TransferenciaPageClient({ ehAdministrador }: TransferenciaPageCl
     setEnviando(true);
     setProgresso(0);
     setUltimoEnvio(null);
+    setUltimoEnvioHome(null);
 
     const resultado = await enviarTransferencia({
       arquivos,
@@ -243,6 +339,15 @@ export function TransferenciaPageClient({ ehAdministrador }: TransferenciaPageCl
       return;
     }
     setToast({ open: true, variant: "success", title: "Link copiado" });
+  }
+
+  async function handleCopiarCaminho(caminho: string) {
+    const sucesso = await copiarParaAreaDeTransferencia(caminho);
+    setToast(
+      sucesso
+        ? { open: true, variant: "success", title: "Caminho copiado", description: "Cole na barra de endereço do Explorador de Arquivos." }
+        : { open: true, variant: "danger", title: "Não foi possível copiar o caminho" }
+    );
   }
 
   async function handleConfirmarExclusao() {
@@ -436,52 +541,76 @@ export function TransferenciaPageClient({ ehAdministrador }: TransferenciaPageCl
               />
             </Field>
 
-            <FormGrid columns={2}>
-              <Field label="O link fica ativo por">
-                <Stack direction="row" gap={8}>
-                  <NumberInput
-                    value={duracaoQuantidade}
-                    onChange={(event) => setDuracaoQuantidade(event.target.value)}
-                    disabled={enviando}
-                    min={1}
-                  />
-                  <Dropdown
-                    value={duracaoUnidade}
-                    options={OPCOES_UNIDADE}
-                    onValueChange={(valor) => setDuracaoUnidade(valor as "horas" | "dias")}
-                  />
-                </Stack>
-              </Field>
-
-              <Field label="Mensagem (opcional)">
-                <Textarea
-                  value={mensagem}
-                  onChange={(event) => setMensagem(event.target.value)}
-                  disabled={enviando}
-                  rows={1}
+            {situacaoHome?.configurado && (
+              <Stack gap={10}>
+                <Switch
+                  id="salvarNaHome"
+                  label="Salvar na minha pasta pessoal"
+                  hint={
+                    situacaoHome.pasta
+                      ? `Fica marcado para os próximos envios. Os arquivos vão para ${situacaoHome.pasta.caminhoDestino}, numa pasta com a data e a hora do envio, sem gerar link.`
+                      : undefined
+                  }
+                  checked={modoHome}
+                  disabled={!situacaoHome.pasta || enviando || salvandoPreferenciaHome}
+                  onChange={(event) => void handleAlternarHome(event.target.checked)}
                 />
-              </Field>
-            </FormGrid>
+                {!situacaoHome.pasta && situacaoHome.aviso && (
+                  <Alert variant="warning">{situacaoHome.aviso}</Alert>
+                )}
+              </Stack>
+            )}
 
-            <Checkbox
-              label="Enviar o link por e-mail"
-              checked={enviarEmailFlag}
-              onChange={(event) => setEnviarEmailFlag(event.target.checked)}
-              disabled={enviando}
-            />
+            {!modoHome && (
+              <>
+                <FormGrid columns={2}>
+                  <Field label="O link fica ativo por">
+                    <Stack direction="row" gap={8}>
+                      <NumberInput
+                        value={duracaoQuantidade}
+                        onChange={(event) => setDuracaoQuantidade(event.target.value)}
+                        disabled={enviando}
+                        min={1}
+                      />
+                      <Dropdown
+                        value={duracaoUnidade}
+                        options={OPCOES_UNIDADE}
+                        onValueChange={(valor) => setDuracaoUnidade(valor as "horas" | "dias")}
+                      />
+                    </Stack>
+                  </Field>
 
-            {enviarEmailFlag && (
-              <Field
-                label="E-mail do destinatário"
-                hint='separe vários e-mails com ";" — ex: "fulano@empresa.com; ciclano@empresa.com"'
-              >
-                <Input
-                  type="text"
-                  value={destinatarioEmail}
-                  onChange={(event) => setDestinatarioEmail(event.target.value)}
+                  <Field label="Mensagem (opcional)">
+                    <Textarea
+                      value={mensagem}
+                      onChange={(event) => setMensagem(event.target.value)}
+                      disabled={enviando}
+                      rows={1}
+                    />
+                  </Field>
+                </FormGrid>
+
+                <Checkbox
+                  label="Enviar o link por e-mail"
+                  checked={enviarEmailFlag}
+                  onChange={(event) => setEnviarEmailFlag(event.target.checked)}
                   disabled={enviando}
                 />
-              </Field>
+
+                {enviarEmailFlag && (
+                  <Field
+                    label="E-mail do destinatário"
+                    hint='separe vários e-mails com ";" — ex: "fulano@empresa.com; ciclano@empresa.com"'
+                  >
+                    <Input
+                      type="text"
+                      value={destinatarioEmail}
+                      onChange={(event) => setDestinatarioEmail(event.target.value)}
+                      disabled={enviando}
+                    />
+                  </Field>
+                )}
+              </>
             )}
 
             {enviando && (
@@ -514,10 +643,30 @@ export function TransferenciaPageClient({ ehAdministrador }: TransferenciaPageCl
               </Alert>
             )}
 
+            {ultimoEnvioHome && (
+              <Alert variant="success">
+                <Stack gap={8}>
+                  <span>
+                    {ultimoEnvioHome.arquivos.length === 1
+                      ? `"${ultimoEnvioHome.arquivos[0].nome}" salvo`
+                      : `${ultimoEnvioHome.arquivos.length} arquivos salvos`}{" "}
+                    ({formatarTamanho(ultimoEnvioHome.tamanhoTotalBytes)}) em:
+                  </span>
+                  <div className={styles.linkResultado}>
+                    <Input readOnly value={ultimoEnvioHome.pasta} />
+                    <Button variant="secondary" onClick={() => handleCopiarCaminho(ultimoEnvioHome.pasta)}>
+                      <Copy size={16} />
+                      Copiar
+                    </Button>
+                  </div>
+                </Stack>
+              </Alert>
+            )}
+
             <Stack direction="row" justify="end">
               <Button onClick={handleEnviar} loading={enviando}>
-                <Send size={16} />
-                Enviar
+                {modoHome ? <FolderInput size={16} /> : <Send size={16} />}
+                {modoHome ? "Salvar na pasta pessoal" : "Enviar"}
               </Button>
             </Stack>
           </Stack>

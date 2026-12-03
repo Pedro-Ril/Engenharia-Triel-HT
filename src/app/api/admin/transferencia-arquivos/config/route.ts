@@ -34,6 +34,7 @@ interface ConfigBody {
   pastaArmazenamento?: unknown;
   duracaoMaximaHoras?: unknown;
   urlPublica?: unknown;
+  pastaHomes?: unknown;
 }
 
 async function handlePATCH(request: Request) {
@@ -62,10 +63,17 @@ async function handlePATCH(request: Request) {
       throw new ValidationError("A URL pública deve começar com http:// ou https://.");
     }
 
+    /* Campo ausente no corpo = mantém o que está salvo (não apaga por omissão). */
+    const pastaHomes =
+      body.pastaHomes === undefined
+        ? (await buscarConfigTransferencia()).pastaHomes
+        : optionalText(body.pastaHomes, "pasta das homes", 300)?.replace(/[\\/]+$/, "") || null;
+
     const config = await salvarConfigTransferencia({
       pastaArmazenamento,
       duracaoMaximaHoras,
       urlPublica: urlPublica ? urlPublica.replace(/\/+$/, "") : null,
+      pastaHomes,
       atualizadoPor: acesso.usuario.samAccountName,
     });
 

@@ -1,10 +1,7 @@
 import { NextResponse } from "next/server";
-import busboy from "busboy";
 import { randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
 import { mkdir, unlink } from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
 
 import { verificarAcessoModuloApi } from "@/lib/auth/autorizacao";
 import { ValidationError } from "@/lib/auth/errors";
@@ -22,6 +19,7 @@ import {
   origemPublicaEfetiva,
   pastaArmazenamentoObrigatoria,
 } from "@/lib/transferencia/transferencia-config";
+import { receberArquivosMultipart } from "@/lib/transferencia/receber-multipart";
 import { criarTransferencia, marcarEmailEnviado } from "@/lib/transferencia/transferencias";
 import { validarEParsearDestinatarios } from "@/lib/transferencia/validacao";
 
@@ -33,25 +31,6 @@ function formatarTamanho(bytes: number): string {
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   return `${(bytes / (1024 * 1024 * 1024)).toFixed(2)} GB`;
-}
-
-/*
- * `busboy` (assim como todo parser de multipart baseado nos headers
- * HTTP puros) decodifica o parâmetro `filename=` do `Content-Disposition`
- * como Latin-1 — porque HTTP headers são, por especificação, Latin-1,
- * mesmo quando o navegador manda o nome do arquivo em UTF-8 de verdade
- * (ex: "ã", "é", "ç"). Resultado: acento vira sequência mojibake
- * ("Ã©" no lugar de "é"). Corrige revertendo a decodificação errada —
- * reinterpreta a string (já corrompida) como bytes Latin-1 e decodifica
- * de novo, agora como UTF-8 (que é o que o navegador realmente mandou).
- * Bug conhecido do busboy, não específico deste projeto.
- */
-function corrigirNomeArquivo(nome: string): string {
-  try {
-    return Buffer.from(nome, "latin1").toString("utf8");
-  } catch {
-    return nome;
-  }
 }
 
 function formatarDuracao(horas: number): string {
@@ -77,22 +56,13 @@ interface CamposValidados {
   destinatarioEmail: string | null;
 }
 
-interface ArquivoGravado {
-  caminhoCompleto: string;
-  nomeArquivo: string;
-  nomeOriginal: string;
-  tipoMime: string;
-  tamanhoBytes: number;
-}
-
 /*
  * Nenhuma rota de upload existente no portal usa streaming — todas
  * (Downloads, anexos de chamado, mídias de TV) carregam o arquivo
  * inteiro na memória via `request.formData()`/`arrayBuffer()` antes de
  * gravar. Aqui o requisito é "sem limite de tamanho", então o corpo da
- * requisição é lido e gravado em disco em pedaços via `busboy`, sem
- * nunca montar o arquivo inteiro em memória — ver plano de
- * implementação para o raciocínio completo.
+ * requisição é lido e gravado em disco em pedaços — ver
+ * receberArquivosMultipart (src/lib/transferencia/receber-multipart.ts).
  */
 function validarCampos(campos: CamposFormulario, duracaoMaximaHoras: number): CamposValidados {
   const quantidade = Number(campos.duracaoQuantidade);
@@ -159,126 +129,22 @@ async function handlePOST(request: Request) {
 
   await mkdir(pastaArmazenamento, { recursive: true });
 
-  const campos: CamposFormulario = {};
-  let camposValidados: CamposValidados | null = null;
-  let erroValidacao: string | null = null;
-  const arquivoPromises: Promise<ArquivoGravado>[] = [];
-  /* Pra poder apagar os arquivos parciais se o upload falhar no meio (conexão caiu, form malformado). */
-  const caminhosParciais: string[] = [];
-
-  const bb = busboy({
-    headers: Object.fromEntries(request.headers),
-  });
-
-  bb.on("field", (nome, valor) => {
-    (campos as Record<string, string>)[nome] = valor;
-  });
-
-  bb.on("file", (_nome, stream, info) => {
-    /*
-     * Os campos de metadado são anexados ao FormData antes dos
-     * arquivos (ver enviarTransferencia no service do cliente), então
-     * na hora do primeiro "file" a validação já pode rodar — feita só
-     * uma vez e reaproveitada pros arquivos seguintes do mesmo lote.
-     */
-    if (!camposValidados && !erroValidacao) {
-      try {
-        camposValidados = validarCampos(campos, duracaoMaximaHoras);
-      } catch (error) {
-        erroValidacao = error instanceof ValidationError ? error.message : "Dados inválidos.";
-      }
-    }
-
-    if (erroValidacao) {
-      stream.resume();
-      return;
-    }
-
-    const nomeOriginalCorrigido = corrigirNomeArquivo(info.filename || "arquivo");
-    const extensao = path.extname(nomeOriginalCorrigido) || "";
-    const nomeArquivo = `${randomUUID()}${extensao}`;
-    const caminhoCompleto = path.join(pastaArmazenamento, nomeArquivo);
-    caminhosParciais.push(caminhoCompleto);
-
-    let tamanhoBytes = 0;
-    stream.on("data", (chunk: Buffer) => {
-      tamanhoBytes += chunk.length;
-    });
-
-    const writeStream = createWriteStream(caminhoCompleto);
-
-    arquivoPromises.push(
-      new Promise<ArquivoGravado>((resolveArquivo, rejectArquivo) => {
-        writeStream.on("finish", () => {
-          resolveArquivo({
-            caminhoCompleto,
-            nomeArquivo,
-            nomeOriginal: nomeOriginalCorrigido.slice(0, 260),
-            tipoMime: info.mimeType || "application/octet-stream",
-            tamanhoBytes,
-          });
-        });
-        writeStream.on("error", rejectArquivo);
-        stream.on("error", rejectArquivo);
-      })
-    );
-
-    stream.pipe(writeStream);
-  });
-
-  const finalizacao = new Promise<void>((resolveFinal, rejectFinal) => {
-    bb.on("error", (error) => rejectFinal(error as Error));
-
-    bb.on("close", () => {
-      Promise.all(arquivoPromises)
-        .then(() => resolveFinal())
-        .catch(rejectFinal);
-    });
-  });
-
-  const nodeStream = Readable.fromWeb(request.body as import("node:stream/web").ReadableStream);
-  nodeStream.on("error", (error) => bb.destroy(error));
-  nodeStream.pipe(bb);
-
-  let arquivos: ArquivoGravado[] = [];
-
-  try {
-    await finalizacao;
-    arquivos = await Promise.all(arquivoPromises);
-  } catch (error) {
-    await Promise.all(caminhosParciais.map((caminho) => unlink(caminho).catch(() => {})));
-
-    console.error("Erro ao processar upload de transferência:", error);
-    return NextResponse.json(
-      { ok: false, message: "Falha ao receber o arquivo. Tente novamente." },
-      { status: 500 }
-    );
-  }
-
-  if (erroValidacao) {
-    return NextResponse.json({ ok: false, message: erroValidacao }, { status: 400 });
-  }
-
-  if (arquivos.length === 0 || !camposValidados) {
-    return NextResponse.json({ ok: false, message: "Nenhum arquivo enviado." }, { status: 400 });
-  }
-
   /*
-   * Rebind pra `const` — `camposValidados` é `let` reatribuído dentro
-   * dos callbacks do busboy, então o TypeScript não confia na
-   * checagem de nulidade acima pra manter o tipo estreitado no
-   * restante da função (vira `never` em alguns pontos).
+   * Os campos de metadado são anexados ao FormData antes dos arquivos
+   * (ver enviarTransferencia no service do cliente), então a validação
+   * roda no primeiro arquivo — ver receberArquivosMultipart.
    */
-  const camposFinais: CamposValidados = camposValidados;
+  const recebido = await receberArquivosMultipart(request, {
+    validarCampos: (campos) => validarCampos(campos, duracaoMaximaHoras),
+    destinoDoArquivo: (nomeOriginal) =>
+      path.join(pastaArmazenamento, `${randomUUID()}${path.extname(nomeOriginal) || ""}`),
+  });
 
-  const arquivoVazio = arquivos.find((arquivo) => arquivo.tamanhoBytes === 0);
-  if (arquivoVazio) {
-    await Promise.all(arquivos.map((arquivo) => unlink(arquivo.caminhoCompleto).catch(() => {})));
-    return NextResponse.json(
-      { ok: false, message: `O arquivo "${arquivoVazio.nomeOriginal}" está vazio.` },
-      { status: 400 }
-    );
+  if (!recebido.ok) {
+    return NextResponse.json({ ok: false, message: recebido.message }, { status: recebido.status });
   }
+
+  const { arquivos, campos: camposFinais } = recebido;
 
   try {
     const transferencia = await criarTransferencia({
@@ -286,7 +152,7 @@ async function handlePOST(request: Request) {
         nomeOriginal: arquivo.nomeOriginal,
         tipoMime: arquivo.tipoMime,
         tamanhoBytes: arquivo.tamanhoBytes,
-        caminhoArquivo: arquivo.nomeArquivo,
+        caminhoArquivo: path.basename(arquivo.caminhoCompleto),
       })),
       mensagem: camposFinais.mensagem,
       enviadoPorUsuarioId: usuario.id,

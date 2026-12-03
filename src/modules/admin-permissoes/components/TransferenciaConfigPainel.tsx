@@ -19,6 +19,7 @@ import {
 } from "../services/adminPermissoes.service";
 import type { TransferenciaConfig } from "../types/adminPermissoes.types";
 import type { FeedbackHandler } from "../types/toast.types";
+import { TransferenciaHomesPainel } from "./TransferenciaHomesPainel";
 
 interface TransferenciaConfigPainelProps {
   onFeedback: FeedbackHandler;
@@ -36,6 +37,7 @@ export function TransferenciaConfigPainel({ onFeedback }: TransferenciaConfigPai
   const [pastaArmazenamento, setPastaArmazenamento] = useState("");
   const [duracaoMaximaHoras, setDuracaoMaximaHoras] = useState("");
   const [urlPublica, setUrlPublica] = useState("");
+  const [pastaHomes, setPastaHomes] = useState("");
   const [salvando, setSalvando] = useState(false);
 
   useEffect(() => {
@@ -46,6 +48,7 @@ export function TransferenciaConfigPainel({ onFeedback }: TransferenciaConfigPai
       setPastaArmazenamento(dados?.pastaArmazenamento ?? "");
       setDuracaoMaximaHoras(dados?.duracaoMaximaHoras ? String(dados.duracaoMaximaHoras) : "");
       setUrlPublica(dados?.urlPublica ?? "");
+      setPastaHomes(dados?.pastaHomes ?? "");
       setCarregando(false);
     }
 
@@ -62,6 +65,7 @@ export function TransferenciaConfigPainel({ onFeedback }: TransferenciaConfigPai
         pastaArmazenamento: pastaArmazenamento.trim(),
         duracaoMaximaHoras: duracaoNumero,
         urlPublica: urlPublica.trim() || null,
+        pastaHomes: pastaHomes.trim() || null,
       });
 
       if (resultado.ok && resultado.data) {
@@ -84,66 +88,85 @@ export function TransferenciaConfigPainel({ onFeedback }: TransferenciaConfigPai
   }
 
   return (
-    <Card
-      title="Transferência de Arquivos"
-      description="Pasta onde os arquivos enviados ficam armazenados e o prazo máximo permitido para um link de download."
-    >
-      <Stack gap={20}>
-        <FormGrid columns={2}>
-          <Field
-            label="Pasta de armazenamento"
-            htmlFor="pastaArmazenamento"
-            hint="Ex: \\servidorgeral\TransferenciaArquivos"
-          >
-            <Input
-              id="pastaArmazenamento"
-              value={pastaArmazenamento}
-              onChange={(event) => setPastaArmazenamento(event.target.value)}
-              disabled={salvando}
-            />
-          </Field>
+    <Stack gap={20}>
+      <Card
+        title="Transferência de Arquivos"
+        description="Pasta onde os arquivos enviados ficam armazenados e o prazo máximo permitido para um link de download."
+      >
+        <Stack gap={20}>
+          <FormGrid columns={2}>
+            <Field
+              label="Pasta de armazenamento"
+              htmlFor="pastaArmazenamento"
+              hint="Ex: \\servidorgeral\TransferenciaArquivos"
+            >
+              <Input
+                id="pastaArmazenamento"
+                value={pastaArmazenamento}
+                onChange={(event) => setPastaArmazenamento(event.target.value)}
+                disabled={salvando}
+              />
+            </Field>
 
-          <Field
-            label="Duração máxima do link (horas)"
-            htmlFor="duracaoMaximaHoras"
-            hint={`Deixe em branco para usar o padrão (${DURACAO_MAXIMA_HORAS_PADRAO}h = 30 dias).`}
-          >
-            <NumberInput
-              id="duracaoMaximaHoras"
-              value={duracaoMaximaHoras}
-              onChange={(event) => setDuracaoMaximaHoras(event.target.value)}
-              disabled={salvando}
-            />
-          </Field>
+            <Field
+              label="Duração máxima do link (horas)"
+              htmlFor="duracaoMaximaHoras"
+              hint={`Deixe em branco para usar o padrão (${DURACAO_MAXIMA_HORAS_PADRAO}h = 30 dias).`}
+            >
+              <NumberInput
+                id="duracaoMaximaHoras"
+                value={duracaoMaximaHoras}
+                onChange={(event) => setDuracaoMaximaHoras(event.target.value)}
+                disabled={salvando}
+              />
+            </Field>
 
-          <Field
-            label="URL pública do portal"
-            htmlFor="urlPublica"
-            hint="Deixe em branco para usar o endereço da própria requisição. Configure aqui se o servidor fica atrás de um proxy que não repassa o domínio público (o link gerado sairia com 'localhost' em vez do endereço real)."
-          >
-            <Input
-              id="urlPublica"
-              placeholder="https://portal.trielht.com.br"
-              value={urlPublica}
-              onChange={(event) => setUrlPublica(event.target.value)}
-              disabled={salvando}
-            />
-          </Field>
-        </FormGrid>
+            <Field
+              label="URL pública do portal"
+              htmlFor="urlPublica"
+              hint="Deixe em branco para usar o endereço da própria requisição. Configure aqui se o servidor fica atrás de um proxy que não repassa o domínio público (o link gerado sairia com 'localhost' em vez do endereço real)."
+            >
+              <Input
+                id="urlPublica"
+                placeholder="https://portal.trielht.com.br"
+                value={urlPublica}
+                onChange={(event) => setUrlPublica(event.target.value)}
+                disabled={salvando}
+              />
+            </Field>
 
-        {config?.atualizadoEm && (
-          <p>
-            Última alteração: {formatarData(config.atualizadoEm)}
-            {config.atualizadoPor && ` por ${config.atualizadoPor}`}
-          </p>
-        )}
+            <Field
+              label="Pasta das homes (pastas pessoais)"
+              htmlFor="pastaHomes"
+              hint="Pasta com uma subpasta por usuário. Preenchida, aparece a opção 'Salvar na minha pasta pessoal' no envio (sem link). Deixe em branco para esconder. Ex: \\SERVIDORGERAL\homes"
+            >
+              <Input
+                id="pastaHomes"
+                value={pastaHomes}
+                onChange={(event) => setPastaHomes(event.target.value)}
+                disabled={salvando}
+              />
+            </Field>
+          </FormGrid>
 
-        <Stack direction="row" justify="end">
-          <Button onClick={handleSalvar} loading={salvando} disabled={!pastaArmazenamento.trim()}>
-            Salvar configuração
-          </Button>
+          {config?.atualizadoEm && (
+            <p>
+              Última alteração: {formatarData(config.atualizadoEm)}
+              {config.atualizadoPor && ` por ${config.atualizadoPor}`}
+            </p>
+          )}
+
+          <Stack direction="row" justify="end">
+            <Button onClick={handleSalvar} loading={salvando} disabled={!pastaArmazenamento.trim()}>
+              Salvar configuração
+            </Button>
+          </Stack>
         </Stack>
-      </Stack>
-    </Card>
+      </Card>
+
+      {config?.pastaHomes && (
+        <TransferenciaHomesPainel key={config.pastaHomes} onFeedback={onFeedback} />
+      )}
+    </Stack>
   );
 }

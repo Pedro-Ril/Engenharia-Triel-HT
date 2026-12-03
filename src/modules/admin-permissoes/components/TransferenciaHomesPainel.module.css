@@ -1,0 +1,50 @@
+.listaPastas {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  max-height: 280px;
+  overflow-y: auto;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-surface-soft);
+}
+
+.opcaoPasta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.opcaoPasta:hover {
+  background: var(--bg-hover-neutral);
+}
+
+.opcaoPasta:focus-visible {
+  outline: 2px solid var(--primary-ring);
+  outline-offset: 1px;
+}
+
+.opcaoPastaAtiva,
+.opcaoPastaAtiva:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary-soft-border);
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.semPastas {
+  padding: 10px;
+  color: var(--text-muted);
+  font-size: 14px;
+}

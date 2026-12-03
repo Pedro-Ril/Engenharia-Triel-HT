@@ -62,6 +62,7 @@ import type {
   TransferenciaAdmin,
   TransferenciaConfig,
   UnidadeEmpresa,
+  VinculosHome,
   VinculoUnidade,
 } from "../types/adminPermissoes.types";
 
@@ -1105,6 +1106,7 @@ export async function salvarConfigTransferencia(dados: {
   pastaArmazenamento: string;
   duracaoMaximaHoras: number | null;
   urlPublica: string | null;
+  pastaHomes: string | null;
 }): Promise<ApiEnvelope<TransferenciaConfig>> {
   const response = await fetch("/api/admin/transferencia-arquivos/config", {
     method: "PATCH",
@@ -1112,6 +1114,22 @@ export async function salvarConfigTransferencia(dados: {
     body: JSON.stringify(dados),
   });
   return parseResponse<TransferenciaConfig>(response);
+}
+
+/* data null = pasta das homes ainda não configurada. */
+export async function buscarVinculosHome(): Promise<ApiEnvelope<VinculosHome | null>> {
+  const response = await fetch("/api/admin/transferencia-arquivos/homes");
+  return parseResponse<VinculosHome | null>(response);
+}
+
+/* `pasta` null = volta ao automático (pelo nome do AD). */
+export async function vincularPastaHome(usuarioId: string, pasta: string | null): Promise<ApiEnvelope<null>> {
+  const response = await fetch(`/api/admin/transferencia-arquivos/homes/${usuarioId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pasta }),
+  });
+  return parseResponse<null>(response);
 }
 
 export async function buscarConfigChamados(): Promise<ChamadosConfig | null> {
