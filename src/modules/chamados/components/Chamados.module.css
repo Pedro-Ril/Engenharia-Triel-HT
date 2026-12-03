@@ -246,6 +246,20 @@
   cursor: wait;
 }
 
+/*
+ * As duas metades se sobrepõem em 1px (margin-left: -1px) para a divisória
+ * não ficar dupla. A metade destacada (vermelha) sobe por cima: sem isso, a
+ * borda cinza da vizinha cobria a lateral dela e a pílula parecia aberta.
+ */
+.anexoGrupo > .anexoChip {
+  position: relative;
+}
+
+.anexoGrupo > .anexoChip:hover,
+.anexoGrupo > .anexoChip:focus-visible {
+  z-index: 1;
+}
+
 .anexoChipBaixar {
   padding: 6px 10px;
   margin-left: -1px;
