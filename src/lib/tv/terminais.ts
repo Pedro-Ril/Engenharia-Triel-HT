@@ -189,7 +189,7 @@ export async function listarTerminais(codigoEmpresa?: string): Promise<TerminalT
     FROM dbo.portal_tv_terminais
     WHERE [status] = 'pareado'
       ${codigoEmpresa ? "AND [empresa] = @empresa" : ""}
-    ORDER BY [criado_em] DESC;
+    ORDER BY [nome], [criado_em] DESC;
   `);
 
   const hashAtualDoAgente = await calcularHashAgente().catch(() => null);
