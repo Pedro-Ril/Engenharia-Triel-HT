@@ -4,11 +4,13 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRightLeft,
+  Building2,
   CheckCircle2,
   Lock,
   RotateCcw,
   Trash2,
   UserCheck,
+  UserCog,
   X,
 } from "lucide-react";
 
@@ -49,6 +51,7 @@ import {
 import type {
   Chamado,
   ChamadosAtendente,
+  OpcoesDadosSemLogin,
   PrioridadeChamado,
   SetorChamado,
   UnidadeResumo,
@@ -58,6 +61,8 @@ import { LIMITE_TEXTO_MENSAGEM, mensagemVazia, useImagensColadas } from "../util
 import { PrioridadeBadge, PRIORIDADE_LABELS, StatusBadge } from "./ChamadoBadges";
 import styles from "./Chamados.module.css";
 import { ExportarChamadoAcoes } from "./ExportarChamadoAcoes";
+import { PreencherDadosSolicitanteModal } from "./PreencherDadosSolicitanteModal";
+import { TrocarSolicitanteModal } from "./TrocarSolicitanteModal";
 import { UsuarioAutocomplete } from "./UsuarioAutocomplete";
 
 interface ChamadoDetalhePageProps {
@@ -67,6 +72,8 @@ interface ChamadoDetalhePageProps {
   setoresParaTransferir: SetorChamado[];
   /* Unidades ativas da empresa do chamado -- só vem preenchido para o atendente, que pode corrigir a unidade. */
   unidadesDisponiveis: UnidadeResumo[];
+  /* Só para o atendente, em chamado aberto sem login: listas para preencher empresa/unidade/departamento. */
+  opcoesDadosSemLogin: OpcoesDadosSemLogin | null;
   /* false quando o acesso só foi liberado por o chamado ser público (visitante sem sessão/dono/atendente) — esconde ações e resposta. */
   podeResponder: boolean;
   ehAdministrador: boolean;
@@ -131,7 +138,7 @@ function CampoPatrimonio({
         maxLength={50}
         placeholder="Não informado"
         disabled={disabled}
-        onChange={(event) => setValor(event.target.value)}
+        onChange={(event) => setValor(event.target.value.toUpperCase())}
         onBlur={salvarSeMudou}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
@@ -157,6 +164,7 @@ export function ChamadoDetalhePage({
   atendentesDoSetor,
   setoresParaTransferir,
   unidadesDisponiveis,
+  opcoesDadosSemLogin,
   podeResponder,
   ehAdministrador,
   copiaAtual,
@@ -180,6 +188,8 @@ export function ChamadoDetalhePage({
   const [confirmandoReabrir, setConfirmandoReabrir] = useState(false);
   const [confirmandoExcluir, setConfirmandoExcluir] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
+  const [trocandoSolicitante, setTrocandoSolicitante] = useState(false);
+  const [preenchendoDados, setPreenchendoDados] = useState(false);
 
   const [transferenciaAberta, setTransferenciaAberta] = useState(false);
   const [novoSetorId, setNovoSetorId] = useState("");
@@ -605,7 +615,67 @@ export function ChamadoDetalhePage({
                 disabled={salvandoControle}
                 onSalvar={(valor) => handleAtualizar("patrimonio", valor)}
               />
+
+              {chamado.solicitanteUsuarioId ? (
+                <Field
+                  label="Solicitante"
+                  htmlFor="chamado-solicitante"
+                  hint={
+                    chamado.criadoPorNome
+                      ? `registrado por ${chamado.criadoPorNome} — troque se foi aberto em nome da pessoa errada`
+                      : "troque se o chamado foi aberto em nome da pessoa errada"
+                  }
+                >
+                  <div className={styles.campoComBotao}>
+                    <Input id="chamado-solicitante" value={chamado.solicitanteNome} disabled readOnly />
+                    <Button
+                      variant="secondary"
+                      disabled={salvandoControle}
+                      onClick={() => setTrocandoSolicitante(true)}
+                    >
+                      <UserCog size={16} />
+                      Trocar
+                    </Button>
+                  </div>
+                </Field>
+              ) : (
+                /* Aberto sem login: vincula a um usuário ou só completa os dados dos relatórios. */
+                <Field
+                  label="Solicitante (sem login)"
+                  htmlFor="chamado-solicitante"
+                  hint="vincule a um usuário do portal ou preencha empresa, unidade e departamento"
+                >
+                  <div className={styles.campoComBotao}>
+                    <Input id="chamado-solicitante" value={chamado.solicitanteNome} disabled readOnly />
+                    <Button
+                      variant="secondary"
+                      disabled={salvandoControle}
+                      onClick={() => setTrocandoSolicitante(true)}
+                    >
+                      <UserCog size={16} />
+                      Vincular
+                    </Button>
+                    {opcoesDadosSemLogin && (
+                      <Button
+                        variant="secondary"
+                        disabled={salvandoControle}
+                        onClick={() => setPreenchendoDados(true)}
+                      >
+                        <Building2 size={16} />
+                        Preencher dados
+                      </Button>
+                    )}
+                  </div>
+                </Field>
+              )}
             </FormGrid>
+
+            {!chamado.solicitanteUsuarioId && !chamado.empresa && (
+              <Alert variant="warning">
+                Chamado aberto sem login e sem empresa, unidade ou departamento — ele fica de fora
+                desses recortes nos relatórios. Use &quot;Vincular&quot; ou &quot;Preencher dados&quot;.
+              </Alert>
+            )}
 
             <Checkbox
               label="Chamado público"
@@ -787,6 +857,37 @@ export function ChamadoDetalhePage({
         onConfirm={handleExcluir}
         onClose={() => setConfirmandoExcluir(false)}
       />
+
+      {chamado.ehAtendente && (
+        <TrocarSolicitanteModal
+          open={trocandoSolicitante}
+          numero={chamado.numero}
+          solicitanteAtualNome={chamado.solicitanteNome}
+          solicitanteAtualId={chamado.solicitanteUsuarioId}
+          unidadeAtualId={chamado.unidadeId}
+          onClose={() => setTrocandoSolicitante(false)}
+          onTrocado={() => {
+            setTrocandoSolicitante(false);
+            router.refresh();
+          }}
+        />
+      )}
+
+      {preenchendoDados && opcoesDadosSemLogin && (
+        <PreencherDadosSolicitanteModal
+          numero={chamado.numero}
+          solicitanteNome={chamado.solicitanteNome}
+          empresaAtual={chamado.empresa}
+          unidadeAtualId={chamado.unidadeId}
+          departamentoAtual={chamado.solicitanteDepartamento}
+          opcoes={opcoesDadosSemLogin}
+          onClose={() => setPreenchendoDados(false)}
+          onSalvo={() => {
+            setPreenchendoDados(false);
+            router.refresh();
+          }}
+        />
+      )}
 
       <Modal
         open={transferenciaAberta}

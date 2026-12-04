@@ -21,6 +21,7 @@ export interface UsuarioParaSelecao {
   id: string;
   nomeExibicao: string;
   email: string | null;
+  departamento: string | null;
 }
 
 interface ApiEnvelope<T> {
@@ -50,6 +51,17 @@ export async function buscarOpcoesUnidadeChamado(
   const query = usuarioId ? `?usuarioId=${encodeURIComponent(usuarioId)}` : "";
   const response = await fetch(`/api/chamados/unidades${query}`);
   return parseResponse(response);
+}
+
+/* Abertura sem login: o nome digitado é de alguém cadastrado? (só sim/não) */
+export async function nomeTemCadastro(nome: string): Promise<boolean> {
+  try {
+    const response = await fetch(`/api/chamados/nome-cadastrado?nome=${encodeURIComponent(nome)}`);
+    const body = await parseResponse<{ temCadastro: boolean }>(response);
+    return Boolean(body.ok && body.data?.temCadastro);
+  } catch {
+    return false;
+  }
 }
 
 export async function buscarChamado(
@@ -131,6 +143,11 @@ export async function atualizarChamado(
     dataPrevistaConclusao?: string | null;
     unidadeId?: string;
     patrimonio?: string | null;
+    /* Troca do solicitante; a unidade só vai quando a pessoa nova tem mais de uma possível. */
+    solicitanteUsuarioId?: string;
+    solicitanteUnidadeId?: string;
+    /* Só para chamado aberto sem login (sem usuário vinculado). */
+    dadosSolicitante?: { empresa: string; unidadeId: string | null; departamento: string | null };
   }
 ): Promise<ApiEnvelope<Chamado>> {
   const response = await fetch(`/api/chamados/${numero}`, {

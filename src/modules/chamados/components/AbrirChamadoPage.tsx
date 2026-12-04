@@ -1,13 +1,14 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
-import { CheckCircle2, Home, LifeBuoy, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, Home, LifeBuoy, LogIn, X } from "lucide-react";
 import Link from "next/link";
 
 import { Alert } from "@/components/ui/Alert";
 import { Breadcrumb } from "@/components/ui/Breadcrumb";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { Field } from "@/components/ui/Field";
 import { FileUpload } from "@/components/ui/FileUpload";
@@ -22,6 +23,8 @@ import {
   abrirChamado,
   adicionarUsuarioCopiaChamado,
   buscarOpcoesUnidadeChamado,
+  nomeTemCadastro,
+  type UsuarioParaSelecao,
 } from "../services/chamados.service";
 import type {
   CategoriaChamado,
@@ -71,10 +74,37 @@ export function AbrirChamadoPage({
   const imagensColadas = useImagensColadas();
   const [nome, setNome] = useState("");
   const [contato, setContato] = useState("");
+  /*
+   * Sem login: o nome digitado é de alguém cadastrado? Aí sugere entrar
+   * com o login (o chamado sai com empresa/unidade/departamento certos e
+   * aparece em "Meus chamados"). Guarda o nome que foi conferido para o
+   * aviso sumir na hora em que a pessoa muda o texto.
+   */
+  const [nomeConferidoComCadastro, setNomeConferidoComCadastro] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (usuarioLogado) return;
+    const digitado = nome.trim();
+    if (digitado.length < 3) return;
+
+    let cancelado = false;
+    const temporizador = setTimeout(() => {
+      void nomeTemCadastro(digitado).then((tem) => {
+        if (!cancelado) setNomeConferidoComCadastro(tem ? digitado : null);
+      });
+    }, 400);
+
+    return () => {
+      cancelado = true;
+      clearTimeout(temporizador);
+    };
+  }, [nome, usuarioLogado]);
+
+  const sugerirLogin = !usuarioLogado && nomeConferidoComCadastro !== null && nomeConferidoComCadastro === nome.trim();
   const [anexos, setAnexos] = useState<File[]>([]);
-  const [solicitanteAlvo, setSolicitanteAlvo] = useState<{ id: string; nomeExibicao: string } | null>(
-    null
-  );
+  const [solicitanteAlvo, setSolicitanteAlvo] = useState<UsuarioParaSelecao | null>(null);
+  /* Abrir em nome de outra pessoa pede uma confirmação antes de enviar (já teve chamado aberto no nome errado). */
+  const [confirmandoAlvo, setConfirmandoAlvo] = useState(false);
   const [copiaSelecionada, setCopiaSelecionada] = useState<{ id: string; nomeExibicao: string }[]>([]);
 
   /*
@@ -116,7 +146,7 @@ export function AbrirChamadoPage({
     setUnidadeId(unidadeInicial(opcoes));
   }
 
-  async function selecionarSolicitanteAlvo(alvo: { id: string; nomeExibicao: string }) {
+  async function selecionarSolicitanteAlvo(alvo: UsuarioParaSelecao) {
     const busca = ++buscaUnidadesRef.current;
 
     setSolicitanteAlvo(alvo);
@@ -184,6 +214,15 @@ export function AbrirChamadoPage({
       return;
     }
 
+    if (solicitanteAlvo) {
+      setConfirmandoAlvo(true);
+      return;
+    }
+
+    await enviar();
+  }
+
+  async function enviar() {
     setEnviando(true);
 
     try {
@@ -236,6 +275,7 @@ export function AbrirChamadoPage({
       }
     } finally {
       setEnviando(false);
+      setConfirmandoAlvo(false);
     }
   }
 
@@ -329,11 +369,13 @@ export function AbrirChamadoPage({
         <Stack gap={20}>
           {usuarioLogado ? (
             <Stack gap={12}>
-              <Alert variant="info">
+              <Alert variant={solicitanteAlvo ? "warning" : "info"}>
                 {solicitanteAlvo ? (
                   <>
-                    Abrindo em nome de <strong>{solicitanteAlvo.nomeExibicao}</strong> — registrado por{" "}
-                    {usuarioLogado.nomeExibicao}.{" "}
+                    Abrindo em nome de <strong>{solicitanteAlvo.nomeExibicao}</strong>
+                    {(solicitanteAlvo.departamento || solicitanteAlvo.email) &&
+                      ` (${[solicitanteAlvo.departamento, solicitanteAlvo.email].filter(Boolean).join(" · ")})`}{" "}
+                    — registrado por {usuarioLogado.nomeExibicao}. Confira se é a pessoa certa.{" "}
                     <button
                       type="button"
                       className={styles.linkBotao}
@@ -352,12 +394,7 @@ export function AbrirChamadoPage({
                   <Field label="Abrir em nome de outra pessoa" hint="opcional — deixe em branco pra abrir para você mesmo">
                     <UsuarioAutocomplete
                       placeholder="Buscar usuário por nome ou e-mail"
-                      onSelecionar={(usuario) =>
-                        void selecionarSolicitanteAlvo({
-                          id: usuario.id,
-                          nomeExibicao: usuario.nomeExibicao,
-                        })
-                      }
+                      onSelecionar={(usuario) => void selecionarSolicitanteAlvo(usuario)}
                     />
                   </Field>
                 )}
@@ -400,15 +437,37 @@ export function AbrirChamadoPage({
               </FormGrid>
             </Stack>
           ) : (
-            <FormGrid columns={2}>
-              <Field label="Seu nome" required>
-                <Input value={nome} onChange={(event) => setNome(event.target.value)} />
-              </Field>
+            <Stack gap={12}>
+              <FormGrid columns={2}>
+                <Field label="Seu nome" required>
+                  <Input value={nome} onChange={(event) => setNome(event.target.value)} />
+                </Field>
 
-              <Field label="Contato" hint="e-mail ou telefone (opcional)">
-                <Input value={contato} onChange={(event) => setContato(event.target.value)} />
-              </Field>
-            </FormGrid>
+                <Field label="Contato" hint="e-mail ou telefone (opcional)">
+                  <Input value={contato} onChange={(event) => setContato(event.target.value)} />
+                </Field>
+              </FormGrid>
+
+              {sugerirLogin && (
+                <Alert
+                  variant="info"
+                  title="Você tem login no portal?"
+                  icon={<LogIn />}
+                  actions={
+                    <Link href={`/login?next=${encodeURIComponent("/chamados")}`}>
+                      <Button>
+                        <LogIn size={16} />
+                        Entrar
+                      </Button>
+                    </Link>
+                  }
+                >
+                  Encontramos um usuário com esse nome. Entrando com seu login, o chamado fica no
+                  seu nome, com sua empresa, unidade e departamento, e aparece em &quot;Meus
+                  chamados&quot;. Se preferir, dá para continuar sem login.
+                </Alert>
+              )}
+            </Stack>
           )}
 
           {/*
@@ -508,7 +567,7 @@ export function AbrirChamadoPage({
                 value={patrimonio}
                 maxLength={50}
                 placeholder="Ex.: 001234"
-                onChange={(event) => setPatrimonio(event.target.value)}
+                onChange={(event) => setPatrimonio(event.target.value.toUpperCase())}
               />
             </Field>
           </div>
@@ -556,6 +615,28 @@ export function AbrirChamadoPage({
           </Stack>
         </Stack>
       </Card>
+
+      {solicitanteAlvo && usuarioLogado && (
+        <ConfirmDialog
+          open={confirmandoAlvo}
+          title="Abrir em nome de outra pessoa?"
+          variant="warning"
+          message={
+            <>
+              O chamado vai ficar no nome de <strong>{solicitanteAlvo.nomeExibicao}</strong>
+              {solicitanteAlvo.departamento && <> — {solicitanteAlvo.departamento}</>}
+              {solicitanteAlvo.email && <> ({solicitanteAlvo.email})</>}, não no seu. É essa pessoa
+              que vai receber os e-mails e ver o chamado em &quot;Meus chamados&quot;; você fica
+              registrado como quem abriu. Confira se é a pessoa certa.
+            </>
+          }
+          confirmLabel={`Abrir em nome de ${solicitanteAlvo.nomeExibicao}`}
+          cancelLabel="Voltar e conferir"
+          loading={enviando}
+          onConfirm={enviar}
+          onClose={() => setConfirmandoAlvo(false)}
+        />
+      )}
     </PageContainer>
   );
 }

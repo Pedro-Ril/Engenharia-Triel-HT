@@ -320,6 +320,8 @@ export interface UsuarioParaSelecao {
   id: string;
   nomeExibicao: string;
   email: string | null;
+  /* Ajuda a não confundir homônimos/parecidos ao escolher a pessoa. */
+  departamento: string | null;
 }
 
 /*
@@ -345,11 +347,17 @@ export async function buscarUsuariosParaSelecao(
   request.input("termo", sql.NVarChar(200), `%${termo.trim()}%`);
   request.input("departamento", sql.NVarChar(200), (departamento ?? "").trim() || null);
 
-  const result = await request.query<{ id: string; nome_exibicao: string; email: string | null }>(`
+  const result = await request.query<{
+    id: string;
+    nome_exibicao: string;
+    email: string | null;
+    departamento: string | null;
+  }>(`
     SELECT TOP 20
       CONVERT(VARCHAR(36), [id]) AS [id],
       [nome_exibicao],
-      [email]
+      [email],
+      [departamento]
     FROM dbo.portal_usuarios
     WHERE [ativo] = 1
       AND ([nome_exibicao] LIKE @termo OR [email] LIKE @termo)
@@ -361,7 +369,53 @@ export async function buscarUsuariosParaSelecao(
     id: row.id,
     nomeExibicao: row.nome_exibicao,
     email: row.email,
+    departamento: row.departamento?.trim() || null,
   }));
+}
+
+/* Departamentos dos usuários ativos (os do AD), para preencher à mão o de quem abriu chamado sem login. */
+export async function listarDepartamentosDeUsuarios(): Promise<string[]> {
+  const pool = await getSqlServerPool();
+  const result = await pool.request().query<{ departamento: string }>(`
+    SELECT DISTINCT LTRIM(RTRIM([departamento])) AS [departamento]
+    FROM dbo.portal_usuarios
+    WHERE [ativo] = 1 AND NULLIF(LTRIM(RTRIM([departamento])), '') IS NOT NULL
+    ORDER BY 1;
+  `);
+  return result.recordset.map((row) => row.departamento);
+}
+
+/*
+ * Abertura de chamado sem login: o nome digitado bate com alguém
+ * cadastrado? Só responde sim/não (nada da pessoa sai daqui) -- serve
+ * para a tela sugerir "entre com seu login". Ignora caixa e acento
+ * ("ÁDERSON ROSSET" = "Aderson Rosset"); com 2+ palavras também vale o
+ * começo do nome completo ("Aderson Rosset" casa "Aderson Rosset da Silva").
+ */
+export async function existeUsuarioComNome(nome: string): Promise<boolean> {
+  const limpo = nome.trim().replace(/\s+/g, " ");
+  if (limpo.length < 3) return false;
+
+  const palavras = limpo.split(" ").length;
+  const escapado = limpo.replace(/[[\]%_]/g, (caractere) => `[${caractere}]`);
+
+  const pool = await getSqlServerPool();
+  const result = await pool
+    .request()
+    .input("nome", sql.NVarChar(200), limpo)
+    .input("prefixo", sql.NVarChar(210), palavras >= 2 ? `${escapado} %` : null)
+    .query<{ total: number }>(`
+      SELECT COUNT(*) AS [total]
+      FROM dbo.portal_usuarios
+      WHERE [ativo] = 1
+        AND (
+          LTRIM(RTRIM([nome_exibicao])) COLLATE Latin1_General_CI_AI = @nome COLLATE Latin1_General_CI_AI
+          OR (@prefixo IS NOT NULL
+              AND [nome_exibicao] COLLATE Latin1_General_CI_AI LIKE @prefixo COLLATE Latin1_General_CI_AI)
+        );
+    `);
+
+  return (result.recordset[0]?.total ?? 0) > 0;
 }
 
 /* Usado para resolver o alvo de "abrir chamado em nome de outra pessoa" (ver POST /api/chamados). */

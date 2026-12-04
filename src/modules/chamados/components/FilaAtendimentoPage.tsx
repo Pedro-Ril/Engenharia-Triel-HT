@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { BarChart3, Headset, Home, LayoutGrid, List, PieChart as PieChartIcon } from "lucide-react";
+import {
+  BarChart3,
+  Headset,
+  Home,
+  LayoutGrid,
+  List,
+  PieChart as PieChartIcon,
+  RotateCcw,
+  Settings,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -25,11 +34,11 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dropdown } from "@/components/ui/Dropdown";
+import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/DropdownMenu";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Loader } from "@/components/ui/Loader";
-import { MultiSelect } from "@/components/ui/MultiSelect";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
@@ -142,6 +151,21 @@ const COLUNAS_FILA: ColunaFila[] = [
   { chave: "atualizadoEm", rotulo: "Atualizado em", padrao: true, valor: (c) => formatarData(c.atualizadoEm) },
 ];
 
+/*
+ * Texto de célula numa linha só, cortado com "…" quando passa da largura;
+ * o texto completo aparece ao parar o mouse em cima (title).
+ */
+function TextoCelula({ texto, largo = false }: { texto: string; largo?: boolean }) {
+  return (
+    <span
+      className={`${styles.celulaTruncada} ${largo ? styles.celulaTruncadaLarga : ""}`}
+      title={texto}
+    >
+      {texto}
+    </span>
+  );
+}
+
 const CHAVE_COLUNAS_FILA = "chamados-fila-colunas";
 const COLUNAS_PADRAO = COLUNAS_FILA.filter((coluna) => coluna.padrao).map((coluna) => coluna.chave);
 
@@ -160,8 +184,6 @@ function lerColunasSalvas(): string[] {
   }
   return COLUNAS_PADRAO;
 }
-
-const OPCOES_COLUNAS = COLUNAS_FILA.map((coluna) => ({ value: coluna.chave, label: coluna.rotulo }));
 
 const MODOS_VISUALIZACAO = [
   { value: "lista", label: "Lista", icon: List },
@@ -204,6 +226,35 @@ export function FilaAtendimentoPage({
       /* Sem localStorage: só não lembra a escolha na próxima vez. */
     }
   }
+
+  /* Menu da engrenagem no cabeçalho: marca/desmarca colunas (fica aberto) e volta ao padrão. */
+  const colunasNoPadrao =
+    colunasVisiveis.length === COLUNAS_PADRAO.length &&
+    COLUNAS_PADRAO.every((chave) => colunasVisiveis.includes(chave));
+  const itensMenuColunas: DropdownMenuItem[] = [
+    ...COLUNAS_FILA.map((coluna) => {
+      const visivel = colunasVisiveis.includes(coluna.chave);
+      return {
+        value: coluna.chave,
+        label: coluna.rotulo,
+        checked: visivel,
+        onSelect: () =>
+          alterarColunas(
+            visivel
+              ? colunasVisiveis.filter((chave) => chave !== coluna.chave)
+              : [...colunasVisiveis, coluna.chave]
+          ),
+      };
+    }),
+    {
+      value: "restaurar-padrao",
+      label: "Restaurar colunas padrão",
+      icon: <RotateCcw />,
+      separatorBefore: true,
+      disabled: colunasNoPadrao,
+      onSelect: () => alterarColunas(COLUNAS_PADRAO),
+    },
+  ];
 
   const [itens, setItens] = useState<ChamadoResumoFila[]>([]);
   const [total, setTotal] = useState(0);
@@ -279,12 +330,15 @@ export function FilaAtendimentoPage({
     ...departamentos.map((nome) => ({ value: nome, label: nome })),
   ];
 
+  /* Com um setor escolhido, só as categorias dele (aí o nome do setor no rótulo é redundante). */
   const opcoesCategoria = [
     { value: "", label: "Todas" },
-    ...categorias.map((categoria) => ({
-      value: categoria.id,
-      label: `${categoria.nome} (${categoria.setorNome})`,
-    })),
+    ...categorias
+      .filter((categoria) => !setorId || categoria.setorId === setorId)
+      .map((categoria) => ({
+        value: categoria.id,
+        label: setorId ? categoria.nome : `${categoria.nome} (${categoria.setorNome})`,
+      })),
   ];
 
   const totalPaginasLista = Math.max(1, Math.ceil(itensVisiveis.length / ITENS_POR_PAGINA_LISTA));
@@ -330,7 +384,7 @@ export function FilaAtendimentoPage({
           <Link href="/chamados/dashboard">
             <Button variant="secondary">
               <BarChart3 size={16} />
-              Dashboard (TV)
+              Dashboard
             </Button>
           </Link>
         }
@@ -353,6 +407,11 @@ export function FilaAtendimentoPage({
                   options={opcoesSetor}
                   onValueChange={(valor) => {
                     setSetorId(valor);
+                    /* Categoria de outro setor não combina com o novo filtro: volta para "Todas". */
+                    const categoriaAtual = categorias.find((categoria) => categoria.id === categoriaId);
+                    if (valor && categoriaAtual && categoriaAtual.setorId !== valor) {
+                      setCategoriaId("");
+                    }
                     setPaginaLista(1);
                   }}
                 />
@@ -486,20 +545,6 @@ export function FilaAtendimentoPage({
           );
         })}
 
-        {!carregando && modo === "lista" && (
-          <div className={styles.filaSeletorColunas}>
-            <MultiSelect
-              aria-label="Colunas da tabela"
-              value={colunasVisiveis}
-              options={OPCOES_COLUNAS}
-              onValueChange={alterarColunas}
-              placeholder="Colunas: só Nº e título"
-              resumoMultiplos={(quantidade) => `Colunas (${quantidade})`}
-              buscavel={false}
-            />
-          </div>
-        )}
-
         {!carregando && (
           <span className={styles.modoVisualizacaoTotal}>
             {itensVisiveis.length === total
@@ -532,7 +577,14 @@ export function FilaAtendimentoPage({
                   {colunasDaTabela.map((coluna) => (
                     <TableHeaderCell key={coluna.chave}>{coluna.rotulo}</TableHeaderCell>
                   ))}
-                  <TableHeaderCell align="center">Ações</TableHeaderCell>
+                  <TableHeaderCell align="center" className={styles.colunaAcoesFixa}>
+                    <DropdownMenu
+                      label="Escolher colunas da tabela"
+                      heading="Colunas da tabela"
+                      triggerIcon={<Settings aria-hidden="true" />}
+                      items={itensMenuColunas}
+                    />
+                  </TableHeaderCell>
                 </TableRow>
               </TableHead>
 
@@ -556,11 +608,18 @@ export function FilaAtendimentoPage({
                         `#${chamado.numero}`
                       )}
                     </TableCell>
-                    <TableCell>{chamado.titulo}</TableCell>
-                    {colunasDaTabela.map((coluna) => (
-                      <TableCell key={coluna.chave}>{coluna.valor(chamado, nomeEmpresaPorCodigo)}</TableCell>
-                    ))}
-                    <TableCell align="center">
+                    <TableCell>
+                      <TextoCelula texto={chamado.titulo} largo />
+                    </TableCell>
+                    {colunasDaTabela.map((coluna) => {
+                      const valor = coluna.valor(chamado, nomeEmpresaPorCodigo);
+                      return (
+                        <TableCell key={coluna.chave}>
+                          {typeof valor === "string" ? <TextoCelula texto={valor} /> : valor}
+                        </TableCell>
+                      );
+                    })}
+                    <TableCell align="center" className={styles.colunaAcoesFixa}>
                       <ExportarChamadoAcoes numero={chamado.numero} />
                     </TableCell>
                   </TableRow>

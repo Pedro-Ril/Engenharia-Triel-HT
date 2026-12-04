@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { getUsuarioAutenticado, requireAdminApi } from "@/lib/auth/autorizacao";
 import { ValidationError } from "@/lib/auth/errors";
 import { extrairIpOrigem } from "@/lib/auth/login-historico";
-import { isObject, optionalText } from "@/lib/auth/validation";
+import { isObject, optionalText, requiredText } from "@/lib/auth/validation";
 import { verificarAcessoChamado } from "@/lib/chamados/autorizacao-chamados";
 import {
   atribuirAtendente,
@@ -14,10 +14,18 @@ import {
   atualizarUnidadeChamado,
   buscarChamadoPorNumero,
   excluirChamado,
+  preencherDadosSolicitanteSemLogin,
   registrarVisualizacaoChamadoSemFalhar,
+  trocarSolicitanteChamado,
 } from "@/lib/chamados/chamados";
+import { buscarEmpresaPorCodigo } from "@/lib/empresas/empresas";
 import { optionalUuid, requiredPrioridade } from "@/lib/chamados/validacao";
-import { listarUnidadesAtivasDaEmpresa } from "@/lib/empresas/unidades";
+import { buscarUsuarioPorId } from "@/lib/auth/usuarios";
+import {
+  listarUnidadesAtivasDaEmpresa,
+  opcoesUnidadeParaChamado,
+  resolverUnidadeParaChamado,
+} from "@/lib/empresas/unidades";
 import { comMetricasApi } from "@/lib/monitoramento/metricas";
 import { registrarLog } from "@/lib/monitoramento/logs";
 
@@ -175,17 +183,108 @@ async function handlePATCH(request: Request, context: RouteContext) {
       await atualizarUnidadeChamado(chamado.id, unidade);
     }
 
-    /* Nº de patrimônio: o atendente preenche/corrige (vale até fechado); vazio remove. Fica no histórico. */
+    /* Nº de patrimônio: o atendente preenche/corrige (vale até fechado); vazio remove. Fica no histórico.
+       Letras sempre maiúsculas. */
     if (parsedBody.patrimonio !== undefined) {
       const patrimonio =
         typeof parsedBody.patrimonio === "string" && !parsedBody.patrimonio.trim()
           ? null
-          : optionalText(parsedBody.patrimonio, "nº de patrimônio", 50);
+          : (optionalText(parsedBody.patrimonio, "nº de patrimônio", 50)?.toUpperCase() ?? null);
 
       await atualizarPatrimonioChamado({
         chamadoId: chamado.id,
         patrimonio,
         patrimonioAnterior: chamado.patrimonio,
+        autorNome: usuario?.nomeExibicao ?? "Atendente",
+      });
+    }
+
+    /*
+     * Troca do solicitante (chamado aberto em nome da pessoa errada). Vale
+     * até em fechado, como a unidade -- é correção de cadastro, usada nos
+     * relatórios. A unidade passa a ser a da pessoa nova: a única
+     * vinculada a ela; se ela puder ter mais de uma, a escolhida na tela
+     * ou, sem escolha, a atual do chamado quando também servir para ela.
+     */
+    if (parsedBody.solicitanteUsuarioId !== undefined) {
+      const novoId = optionalUuid(parsedBody.solicitanteUsuarioId, "solicitante");
+      if (!novoId) {
+        throw new ValidationError("Selecione o novo solicitante.");
+      }
+
+      if (novoId.toLowerCase() !== (chamado.solicitanteUsuarioId ?? "").toLowerCase()) {
+        const novo = await buscarUsuarioPorId(novoId);
+        if (!novo || !novo.ativo) {
+          throw new ValidationError("Usuário selecionado não encontrado ou inativo.");
+        }
+
+        const unidadeEscolhida = optionalUuid(parsedBody.solicitanteUnidadeId, "unidade");
+        const opcoes = await opcoesUnidadeParaChamado({ id: novo.id, codigoEmpresa: novo.codigoEmpresa });
+        const unidadeAtual = opcoes.unidades.find(
+          (item) => item.id.toLowerCase() === (chamado.unidadeId ?? "").toLowerCase()
+        );
+        const unidade =
+          opcoes.modo === "escolher" && !unidadeEscolhida && unidadeAtual
+            ? unidadeAtual
+            : await resolverUnidadeParaChamado(
+                { id: novo.id, codigoEmpresa: novo.codigoEmpresa },
+                unidadeEscolhida
+              );
+
+        await trocarSolicitanteChamado({
+          chamadoId: chamado.id,
+          solicitanteAnteriorNome: chamado.solicitanteNome,
+          anteriorSemLogin: !chamado.solicitanteUsuarioId,
+          novo,
+          unidade,
+          autorNome: usuario?.nomeExibicao ?? "Atendente",
+        });
+      }
+    }
+
+    /*
+     * Chamado aberto sem login: em vez de vincular a um usuário, o
+     * atendente só preenche empresa/unidade/departamento (relatórios).
+     * Com usuário vinculado não vale -- esses dados vêm do cadastro dele.
+     */
+    if (parsedBody.dadosSolicitante !== undefined) {
+      if (chamado.solicitanteUsuarioId) {
+        throw new ValidationError(
+          "Este chamado está vinculado a um usuário — empresa, unidade e departamento vêm do cadastro dele. Use \"Trocar\" se for outra pessoa."
+        );
+      }
+
+      const dados = parsedBody.dadosSolicitante;
+      if (!isObject(dados)) {
+        throw new ValidationError("Dados do solicitante inválidos.");
+      }
+
+      const codigoEmpresa = requiredText(dados.empresa, "empresa", 30);
+      const empresa = await buscarEmpresaPorCodigo(codigoEmpresa);
+      if (!empresa?.codigo) {
+        throw new ValidationError("Empresa não encontrada ou inativa.");
+      }
+
+      const unidades = await listarUnidadesAtivasDaEmpresa(empresa.codigo);
+      const unidadeId = optionalUuid(dados.unidadeId, "unidade");
+      const unidade = unidadeId
+        ? unidades.find((item) => item.id.toLowerCase() === unidadeId.toLowerCase())
+        : undefined;
+
+      if (unidadeId && !unidade) {
+        throw new ValidationError("Essa unidade não é da empresa escolhida ou está desativada.");
+      }
+      if (!unidade && unidades.length > 0) {
+        throw new ValidationError("Selecione a unidade.");
+      }
+
+      const departamento = optionalText(dados.departamento, "departamento", 200)?.trim() || null;
+
+      await preencherDadosSolicitanteSemLogin({
+        chamadoId: chamado.id,
+        empresa: { codigo: empresa.codigo, nome: empresa.nome },
+        unidade: unidade ?? null,
+        departamento,
         autorNome: usuario?.nomeExibicao ?? "Atendente",
       });
     }

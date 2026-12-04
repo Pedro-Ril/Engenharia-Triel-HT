@@ -1163,6 +1163,136 @@ export async function atualizarPatrimonioChamado(params: {
   }
 }
 
+/*
+ * Troca o solicitante de um chamado aberto em nome da pessoa errada. Os
+ * dados que são "foto" do solicitante na abertura (nome, contato,
+ * empresa, departamento, unidade) passam a ser os da pessoa nova --
+ * senão relatório e "Meus chamados" continuariam apontando para a
+ * anterior. A troca fica no histórico, na mesma transação.
+ */
+export async function trocarSolicitanteChamado(params: {
+  chamadoId: string;
+  solicitanteAnteriorNome: string;
+  /* Chamado aberto sem login: aí é "vincular", não "trocar" (muda só o texto do histórico). */
+  anteriorSemLogin: boolean;
+  novo: {
+    id: string;
+    nomeExibicao: string;
+    email: string | null;
+    codigoEmpresa: string | null;
+    departamento: string | null;
+  };
+  unidade: { id: string; nome: string } | null;
+  autorNome: string;
+}): Promise<boolean> {
+  const pool = await getSqlServerPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+
+  try {
+    const request = new sql.Request(transaction);
+    request.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
+    request.input("usuarioId", sql.UniqueIdentifier, params.novo.id);
+    request.input("nome", sql.NVarChar(200), params.novo.nomeExibicao);
+    request.input("contato", sql.NVarChar(200), params.novo.email);
+    request.input("empresa", sql.NVarChar(30), params.novo.codigoEmpresa);
+    request.input("departamento", sql.NVarChar(200), params.novo.departamento);
+    request.input("unidadeId", sql.UniqueIdentifier, params.unidade?.id ?? null);
+    request.input("unidade", sql.NVarChar(100), params.unidade?.nome ?? null);
+
+    const result = await request.query(`
+      UPDATE dbo.portal_chamados
+      SET [solicitante_usuario_id] = @usuarioId,
+          [solicitante_nome] = @nome,
+          [solicitante_contato] = @contato,
+          [empresa] = @empresa,
+          [solicitante_departamento] = @departamento,
+          [unidade_id] = @unidadeId,
+          [unidade] = @unidade,
+          [atualizado_em] = SYSDATETIME()
+      WHERE [id] = @chamadoId;
+    `);
+
+    const sucesso = (result.rowsAffected[0] ?? 0) > 0;
+
+    if (sucesso) {
+      await registrarMensagemSistema(
+        transaction,
+        params.chamadoId,
+        params.anteriorSemLogin
+          ? `${params.autorNome} vinculou o chamado ao usuário ${params.novo.nomeExibicao} (aberto sem login como "${params.solicitanteAnteriorNome}").`
+          : `${params.autorNome} trocou o solicitante de ${params.solicitanteAnteriorNome} para ${params.novo.nomeExibicao}.`
+      );
+    }
+
+    await transaction.commit();
+    return sucesso;
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+}
+
+/*
+ * Chamado aberto sem login (sem usuário vinculado): o atendente
+ * preenche à mão empresa, unidade e departamento, para o chamado
+ * entrar certo nos relatórios sem precisar vincular a ninguém. Só vale
+ * enquanto não há usuário vinculado (o WHERE garante) -- com usuário,
+ * esses dados vêm do cadastro dele (ver trocarSolicitanteChamado).
+ */
+export async function preencherDadosSolicitanteSemLogin(params: {
+  chamadoId: string;
+  empresa: { codigo: string; nome: string };
+  unidade: { id: string; nome: string } | null;
+  departamento: string | null;
+  autorNome: string;
+}): Promise<boolean> {
+  const pool = await getSqlServerPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+
+  try {
+    const request = new sql.Request(transaction);
+    request.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
+    request.input("empresa", sql.NVarChar(30), params.empresa.codigo);
+    request.input("unidadeId", sql.UniqueIdentifier, params.unidade?.id ?? null);
+    request.input("unidade", sql.NVarChar(100), params.unidade?.nome ?? null);
+    request.input("departamento", sql.NVarChar(200), params.departamento);
+
+    const result = await request.query(`
+      UPDATE dbo.portal_chamados
+      SET [empresa] = @empresa,
+          [unidade_id] = @unidadeId,
+          [unidade] = @unidade,
+          [solicitante_departamento] = @departamento,
+          [atualizado_em] = SYSDATETIME()
+      WHERE [id] = @chamadoId AND [solicitante_usuario_id] IS NULL;
+    `);
+
+    const sucesso = (result.rowsAffected[0] ?? 0) > 0;
+
+    if (sucesso) {
+      const partes = [
+        `empresa ${params.empresa.nome}`,
+        params.unidade ? `unidade ${params.unidade.nome}` : null,
+        params.departamento ? `departamento ${params.departamento}` : "sem departamento",
+      ].filter(Boolean);
+
+      await registrarMensagemSistema(
+        transaction,
+        params.chamadoId,
+        `${params.autorNome} preencheu os dados do solicitante: ${partes.join(" · ")}.`
+      );
+    }
+
+    await transaction.commit();
+    return sucesso;
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+}
+
 export async function atualizarPublico(chamadoId: string, publico: boolean): Promise<boolean> {
   const pool = await getSqlServerPool();
   const request = pool.request();

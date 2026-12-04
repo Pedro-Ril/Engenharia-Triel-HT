@@ -372,6 +372,45 @@
   color: var(--danger-text);
 }
 
+/* Pessoa escolhida (abrir em nome de / trocar solicitante): nome + departamento/e-mail para conferir. */
+.pessoaEscolhida {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--primary-soft-border);
+  border-radius: 12px;
+  background: var(--primary-soft);
+}
+
+.pessoaEscolhidaTexto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  color: var(--text);
+  font-size: 14px;
+}
+
+.pessoaEscolhidaTexto span {
+  color: var(--text-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* Campo só-leitura com um botão ao lado (ex: Solicitante + "Trocar"). */
+.campoComBotao {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.campoComBotao > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+
 .filaFiltros {
   display: flex;
   gap: 12px;
@@ -414,21 +453,53 @@
   color: var(--primary);
 }
 
-/* Seletor de colunas da lista, ao lado dos botões Lista/Gráfico/Kanban. */
-.filaSeletorColunas {
-  width: 220px;
-  margin-left: 8px;
-}
-
 @media (max-width: 640px) {
   .modoVisualizacao {
     flex-wrap: wrap;
   }
+}
 
-  .filaSeletorColunas {
-    width: 100%;
-    margin-left: 0;
-  }
+/* Células da fila: uma linha só, "…" no que passar; o completo fica no title. */
+.celulaTruncada {
+  display: block;
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.celulaTruncadaLarga {
+  max-width: 220px;
+}
+
+/*
+ * Coluna Ações (com a engrenagem das colunas) presa na borda direita: com
+ * muitas colunas a tabela rola para o lado e ela continua à mão. Precisa de
+ * fundo opaco (senão o texto que rola passa por baixo aparecendo); o hover da
+ * linha (translúcido) entra como uma sombra interna, que anima junto com o
+ * fundo da linha — trocar o background direto ficava um bloco branco
+ * enquanto a linha ainda esmaecia.
+ */
+.colunaAcoesFixa {
+  position: sticky;
+  right: 0;
+  z-index: 1;
+  background: var(--bg-surface);
+  box-shadow:
+    -6px 0 8px -8px rgba(15, 23, 42, 0.3),
+    inset 0 0 0 999px transparent;
+  transition: box-shadow 0.18s ease;
+}
+
+thead .colunaAcoesFixa {
+  background: var(--bg-surface-soft);
+}
+
+/* Só nas linhas do corpo: o cabeçalho não tem hover. */
+tbody tr:hover > .colunaAcoesFixa {
+  box-shadow:
+    -6px 0 8px -8px rgba(15, 23, 42, 0.3),
+    inset 0 0 0 999px var(--bg-hover-brand);
 }
 
 .modoVisualizacaoTotal {

@@ -18,8 +18,11 @@ import {
   registrarVisualizacaoChamadoSemFalhar,
 } from "@/lib/chamados/chamados";
 import { listarNotificacoesEmailChamados } from "@/lib/chamados/notificacoes-email";
+import { listarDepartamentosDeUsuarios } from "@/lib/auth/usuarios";
+import { listarEmpresas } from "@/lib/empresas/empresas";
 import { listarUnidadesAtivasDaEmpresa } from "@/lib/empresas/unidades";
 import { ChamadoDetalhePage } from "@/modules/chamados/components/ChamadoDetalhePage";
+import type { OpcoesDadosSemLogin } from "@/modules/chamados/types/chamados.types";
 
 interface PageProps {
   params: Promise<{ numero: string }>;
@@ -162,6 +165,21 @@ export default async function Page({ params, searchParams }: PageProps) {
       ])
     : [[], [], []];
 
+  /* Chamado aberto sem login: o atendente pode preencher empresa/unidade/departamento à mão. */
+  let opcoesDadosSemLogin: OpcoesDadosSemLogin | null = null;
+  if (ehAtendente && !chamado.solicitanteUsuarioId) {
+    const [empresas, departamentos] = await Promise.all([listarEmpresas(), listarDepartamentosDeUsuarios()]);
+    const ativas = empresas.filter(
+      (empresa): empresa is typeof empresa & { codigo: string } => empresa.ativa && Boolean(empresa.codigo)
+    );
+    const unidades = await Promise.all(ativas.map((empresa) => listarUnidadesAtivasDaEmpresa(empresa.codigo)));
+    opcoesDadosSemLogin = {
+      empresas: ativas.map((empresa) => ({ codigo: empresa.codigo, nome: empresa.nome })),
+      unidadesPorEmpresa: Object.fromEntries(ativas.map((empresa, indice) => [empresa.codigo, unidades[indice]])),
+      departamentos,
+    };
+  }
+
   const [copiaAtual, notificacoesComFalha] = await Promise.all([
     listarCopiaDoChamado(chamado.id),
     listarNotificacoesEmailChamados({ chamadoNumero: numero, sucesso: false, pagina: 1, porPagina: 1 }),
@@ -174,6 +192,7 @@ export default async function Page({ params, searchParams }: PageProps) {
       atendentesDoSetor={atendentesDoSetor}
       setoresParaTransferir={setoresParaTransferir}
       unidadesDisponiveis={unidadesDisponiveis}
+      opcoesDadosSemLogin={opcoesDadosSemLogin}
       podeResponder={podeVer}
       ehAdministrador={usuario?.ehAdministrador ?? false}
       copiaAtual={copiaAtual}

@@ -56,6 +56,13 @@
     0 4px 12px rgba(15, 23, 42, 0.08);
 }
 
+/* Dentro de modal (corpo com rolagem): a lista ocupa espaço em vez de flutuar e ser cortada. */
+.listaNoFluxo {
+  position: static;
+  margin-top: 6px;
+  box-shadow: none;
+}
+
 .item {
   width: 100%;
   min-height: 36px;

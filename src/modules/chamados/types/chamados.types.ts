@@ -80,6 +80,14 @@ export interface OpcaoEmpresaFiltro {
   nome: string;
 }
 
+/* Listas para o atendente preencher empresa/unidade/departamento de um chamado aberto sem login. */
+export interface OpcoesDadosSemLogin {
+  empresas: OpcaoEmpresaFiltro[];
+  /* Chave: código da empresa. */
+  unidadesPorEmpresa: Record<string, UnidadeResumo[]>;
+  departamentos: string[];
+}
+
 /* Filtro de unidade (fila/dashboard) -- ver listarUnidadesComChamados. */
 export interface OpcaoUnidadeFiltro {
   id: string;

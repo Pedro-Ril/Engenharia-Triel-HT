@@ -13,7 +13,7 @@ import {
   useState,
 } from "react";
 import { createPortal } from "react-dom";
-import { ChevronDown, MoreVertical } from "lucide-react";
+import { Check, ChevronDown, MoreVertical } from "lucide-react";
 
 import styles from "./DropdownMenu.module.css";
 
@@ -24,6 +24,11 @@ export interface DropdownMenuItem {
   disabled?: boolean;
   danger?: boolean;
   separatorBefore?: boolean;
+  /*
+   * Item de marcar (ex: escolher colunas): vira um menuitemcheckbox com a
+   * caixinha no lugar do ícone e, ao clicar, alterna sem fechar o menu.
+   */
+  checked?: boolean;
   onSelect?: () => void;
 }
 
@@ -35,10 +40,13 @@ interface DropdownMenuProps {
   className?: string;
   /*
    * Gatilho com texto (ex: "Exportar"), no visual do botão secundário,
-   * com setinha. Sem isto, o gatilho é o ícone ⋮ de sempre.
+   * com setinha. Sem texto, o gatilho é o botão quadrado só com ícone:
+   * `triggerIcon` (ex: engrenagem) ou, sem ele, o ⋮ de sempre.
    */
   triggerText?: ReactNode;
   triggerIcon?: ReactNode;
+  /* Título pequeno no topo do menu (ex: "Colunas da tabela"). */
+  heading?: ReactNode;
 }
 
 interface MenuPosition {
@@ -54,6 +62,7 @@ export function DropdownMenu({
   className = "",
   triggerText,
   triggerIcon,
+  heading,
 }: DropdownMenuProps) {
   const comTexto = triggerText !== undefined;
   const menuId = useId();
@@ -281,6 +290,12 @@ export function DropdownMenu({
       return;
     }
 
+    /* Item de marcar alterna e mantém o menu aberto para marcar vários. */
+    if (item.checked !== undefined) {
+      item.onSelect?.();
+      return;
+    }
+
     setOpen(false);
     item.onSelect?.();
 
@@ -330,7 +345,7 @@ export function DropdownMenu({
             <ChevronDown aria-hidden="true" className={styles.triggerSeta} />
           </>
         ) : (
-          <MoreVertical aria-hidden="true" />
+          (triggerIcon ?? <MoreVertical aria-hidden="true" />)
         )}
       </button>
 
@@ -346,6 +361,12 @@ export function DropdownMenu({
             style={menuStyle}
             onKeyDown={handleMenuKeyDown}
           >
+            {heading && (
+              <div className={styles.heading} aria-hidden="true">
+                {heading}
+              </div>
+            )}
+
             {items.map((item, index) => (
               <div
                 key={item.value}
@@ -363,7 +384,12 @@ export function DropdownMenu({
                     itemRefs.current[index] = element;
                   }}
                   type="button"
-                  role="menuitem"
+                  role={
+                    item.checked !== undefined
+                      ? "menuitemcheckbox"
+                      : "menuitem"
+                  }
+                  aria-checked={item.checked}
                   disabled={item.disabled}
                   className={[
                     styles.item,
@@ -373,6 +399,20 @@ export function DropdownMenu({
                     .join(" ")}
                   onClick={() => selectItem(item)}
                 >
+                  {item.checked !== undefined && (
+                    <span
+                      className={[
+                        styles.checkbox,
+                        item.checked ? styles.checkboxMarcado : "",
+                      ]
+                        .filter(Boolean)
+                        .join(" ")}
+                      aria-hidden="true"
+                    >
+                      {item.checked && <Check />}
+                    </span>
+                  )}
+
                   {item.icon && (
                     <span
                       className={styles.itemIcon}

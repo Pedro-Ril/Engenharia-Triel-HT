@@ -236,15 +236,18 @@ export function DashboardChamadosPage({
     [departamentos]
   );
 
+  /* Com um setor escolhido, só as categorias dele (aí o nome do setor no rótulo é redundante). */
   const opcoesCategoria = useMemo(
     () => [
       { value: "", label: "Todas" },
-      ...categorias.map((categoria) => ({
-        value: categoria.id,
-        label: `${categoria.nome} (${categoria.setorNome})`,
-      })),
+      ...categorias
+        .filter((categoria) => !setorId || categoria.setorId === setorId)
+        .map((categoria) => ({
+          value: categoria.id,
+          label: setorId ? categoria.nome : `${categoria.nome} (${categoria.setorNome})`,
+        })),
     ],
-    [categorias]
+    [categorias, setorId]
   );
 
   const setorFiltradoNome = useMemo(
@@ -619,7 +622,18 @@ export function DashboardChamadosPage({
       <Card>
         <FormGrid columns={4}>
           <Field label="Setor">
-            <Dropdown value={setorId} options={opcoesSetor} onValueChange={setSetorId} />
+            <Dropdown
+              value={setorId}
+              options={opcoesSetor}
+              onValueChange={(valor) => {
+                setSetorId(valor);
+                /* Categoria de outro setor não combina com o novo filtro: volta para "Todas". */
+                const categoriaAtual = categorias.find((categoria) => categoria.id === categoriaId);
+                if (valor && categoriaAtual && categoriaAtual.setorId !== valor) {
+                  setCategoriaId("");
+                }
+              }}
+            />
           </Field>
 
           <Field label="Empresa">

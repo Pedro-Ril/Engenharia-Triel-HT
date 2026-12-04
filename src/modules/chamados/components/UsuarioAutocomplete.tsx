@@ -16,6 +16,8 @@ interface UsuarioAutocompleteProps {
    * em nome de"), continua enxergando todo mundo.
    */
   paraCopia?: boolean;
+  /* Lista empurra o conteúdo em vez de flutuar -- usar dentro de Modal, cujo corpo rola e cortaria a lista. */
+  listaNoFluxo?: boolean;
   onSelecionar: (usuario: UsuarioParaSelecao) => void;
 }
 
@@ -24,8 +26,10 @@ export function UsuarioAutocomplete({
   placeholder,
   disabled,
   paraCopia = false,
+  listaNoFluxo = false,
   onSelecionar,
 }: UsuarioAutocompleteProps) {
+  const classeLista = listaNoFluxo ? `${styles.lista} ${styles.listaNoFluxo}` : styles.lista;
   const [termo, setTermo] = useState("");
   const [resultados, setResultados] = useState<UsuarioParaSelecao[]>([]);
   const [aviso, setAviso] = useState<string | null>(null);
@@ -101,13 +105,13 @@ export function UsuarioAutocomplete({
       />
 
       {mostrarLista && resultados.length === 0 && aviso && (
-        <div className={styles.lista}>
+        <div className={classeLista}>
           <p className={styles.aviso}>{aviso}</p>
         </div>
       )}
 
       {mostrarLista && resultados.length > 0 && (
-        <div className={styles.lista}>
+        <div className={classeLista}>
           {resultados.map((usuario) => (
             <button
               type="button"
@@ -116,7 +120,12 @@ export function UsuarioAutocomplete({
               onClick={() => selecionar(usuario)}
             >
               {usuario.nomeExibicao}
-              {usuario.email && <span className={styles.itemSub}> — {usuario.email}</span>}
+              {(usuario.email || usuario.departamento) && (
+                <span className={styles.itemSub}>
+                  {" — "}
+                  {[usuario.departamento, usuario.email].filter(Boolean).join(" · ")}
+                </span>
+              )}
             </button>
           ))}
         </div>
