@@ -1,7 +1,16 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CheckCircle2, Power, RefreshCw, RotateCw, ShieldOff, Trash2, Video } from "lucide-react";
+import {
+  CheckCircle2,
+  Pencil,
+  Power,
+  RefreshCw,
+  RotateCw,
+  ShieldOff,
+  Trash2,
+  Video,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -78,6 +87,9 @@ export function DispositivosTvPainel({ onFeedback }: DispositivosTvPainelProps) 
     null
   );
   const [enviandoComandoId, setEnviandoComandoId] = useState<string | null>(null);
+  const [terminalParaRenomear, setTerminalParaRenomear] = useState<TerminalTv | null>(null);
+  const [nomeEditado, setNomeEditado] = useState("");
+  const [renomeando, setRenomeando] = useState(false);
 
   async function carregarTudo() {
     const [listaTerminais, listaGrades, listaEmpresas] = await Promise.all([
@@ -129,6 +141,43 @@ export function DispositivosTvPainel({ onFeedback }: DispositivosTvPainelProps) 
       }
     } finally {
       setPareando(false);
+    }
+  }
+
+  function abrirRenomear(terminal: TerminalTv) {
+    setTerminalParaRenomear(terminal);
+    setNomeEditado(terminal.nome ?? "");
+  }
+
+  async function handleRenomear() {
+    if (!terminalParaRenomear) return;
+    const nome = nomeEditado.trim();
+    if (!nome) return;
+    if (nome === terminalParaRenomear.nome) {
+      setTerminalParaRenomear(null);
+      return;
+    }
+
+    setRenomeando(true);
+
+    try {
+      const resultado = await atualizarTerminal(terminalParaRenomear.id, { nome });
+
+      if (resultado.ok) {
+        onFeedback("success", "Terminal renomeado", `Agora se chama "${nome}".`);
+        setTerminalParaRenomear(null);
+        await carregarTudo();
+      } else {
+        onFeedback(
+          "danger",
+          "Não foi possível renomear",
+          resultado.message ?? "Tente novamente em instantes."
+        );
+      }
+    } catch {
+      onFeedback("danger", "Não foi possível renomear", "Tente novamente em instantes.");
+    } finally {
+      setRenomeando(false);
     }
   }
 
@@ -581,6 +630,12 @@ export function DispositivosTvPainel({ onFeedback }: DispositivosTvPainelProps) 
                   <TableCell align="center">
                     <Stack direction="row" justify="center" gap={4}>
                       <IconButton
+                        icon={<Pencil size={15} />}
+                        label="Editar nome"
+                        size="small"
+                        onClick={() => abrirRenomear(terminal)}
+                      />
+                      <IconButton
                         icon={<Video size={15} />}
                         label="Ver ao vivo"
                         size="small"
@@ -661,6 +716,48 @@ export function DispositivosTvPainel({ onFeedback }: DispositivosTvPainelProps) 
             </Button>
           </Stack>
         </Stack>
+      </Modal>
+
+      <Modal
+        open={terminalParaRenomear !== null}
+        onClose={() => setTerminalParaRenomear(null)}
+        title="Editar terminal"
+        description="O nome só aparece no portal; a TV continua pareada e exibindo a mesma grade."
+        size="small"
+      >
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            void handleRenomear();
+          }}
+        >
+          <Stack gap={16}>
+            <Field label="Nome do terminal" htmlFor="tv-renomear-terminal" required>
+              <Input
+                id="tv-renomear-terminal"
+                value={nomeEditado}
+                onChange={(event) => setNomeEditado(event.target.value)}
+                placeholder="Ex: Recepção, Chão de fábrica"
+                maxLength={150}
+                autoFocus
+              />
+            </Field>
+
+            <Stack direction="row" justify="end" gap={10}>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setTerminalParaRenomear(null)}
+                disabled={renomeando}
+              >
+                Cancelar
+              </Button>
+              <Button type="submit" loading={renomeando} disabled={!nomeEditado.trim()}>
+                Salvar
+              </Button>
+            </Stack>
+          </Stack>
+        </form>
       </Modal>
 
       <ConfirmDialog

@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 
 import { requireAdminApi } from "@/lib/auth/autorizacao";
 import { ValidationError } from "@/lib/auth/errors";
-import { isObject, optionalBoolean, optionalInteger, optionalText } from "@/lib/auth/validation";
+import {
+  isObject,
+  optionalBoolean,
+  optionalInteger,
+  optionalText,
+  requiredText,
+} from "@/lib/auth/validation";
 import { comMetricasApi } from "@/lib/monitoramento/metricas";
 import { atualizarTerminal, excluirTerminal } from "@/lib/tv/terminais";
 
@@ -63,7 +69,8 @@ async function handlePATCH(request: Request, context: RouteContext) {
   }
 
   try {
-    const nome = optionalText(body.nome, "nome", 150) ?? undefined;
+    /* Nome mandado em branco é erro, não "deixa como está". */
+    const nome = body.nome !== undefined ? requiredText(body.nome, "nome do terminal", 150) : undefined;
     const intervaloAtualizacaoSegundos =
       body.intervaloAtualizacaoSegundos !== undefined
         ? optionalInteger(body.intervaloAtualizacaoSegundos, "intervaloAtualizacaoSegundos", 30)
