@@ -17,9 +17,9 @@ import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dropdown } from "@/components/ui/Dropdown";
+import { DropdownMenu } from "@/components/ui/DropdownMenu";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
-import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
 import { Loader } from "@/components/ui/Loader";
 import { Modal } from "@/components/ui/Modal";
@@ -628,50 +628,58 @@ export function DispositivosTvPainel({ onFeedback }: DispositivosTvPainelProps) 
                   </TableCell>
 
                   <TableCell align="center">
-                    <Stack direction="row" justify="center" gap={4}>
-                      <IconButton
-                        icon={<Pencil size={15} />}
-                        label="Editar nome"
-                        size="small"
-                        onClick={() => abrirRenomear(terminal)}
-                      />
-                      <IconButton
-                        icon={<Video size={15} />}
-                        label="Ver ao vivo"
-                        size="small"
-                        disabled={!online}
-                        onClick={() => setTerminalParaVisualizar(terminal)}
-                      />
-                      <IconButton
-                        icon={<RotateCw size={15} />}
-                        label="Atualizar agente"
-                        size="small"
-                        disabled={!estaAgenteOnline(terminal) || enviandoComandoId === terminal.id}
-                        onClick={() => handleAtualizarAgente(terminal)}
-                      />
-                      <IconButton
-                        icon={<Power size={15} />}
-                        label="Reiniciar terminal"
-                        size="small"
-                        variant="danger"
-                        disabled={!estaAgenteOnline(terminal) || enviandoComandoId === terminal.id}
-                        onClick={() => setTerminalParaReiniciar(terminal)}
-                      />
-                      <IconButton
-                        icon={<ShieldOff size={15} />}
-                        label="Revogar pareamento"
-                        size="small"
-                        variant="danger"
-                        onClick={() => setTerminalParaRevogar(terminal)}
-                      />
-                      <IconButton
-                        icon={<Trash2 size={15} />}
-                        label="Excluir terminal"
-                        size="small"
-                        variant="danger"
-                        onClick={() => setTerminalParaExcluir(terminal)}
-                      />
-                    </Stack>
+                    <DropdownMenu
+                      label={`Ações do terminal ${terminal.nome ?? ""}`.trim()}
+                      items={[
+                        {
+                          value: "editar",
+                          label: "Editar nome",
+                          icon: <Pencil size={15} />,
+                          onSelect: () => abrirRenomear(terminal),
+                        },
+                        {
+                          value: "ao-vivo",
+                          label: online ? "Ver ao vivo" : "Ver ao vivo (terminal offline)",
+                          icon: <Video size={15} />,
+                          disabled: !online,
+                          onSelect: () => setTerminalParaVisualizar(terminal),
+                        },
+                        {
+                          value: "atualizar-agente",
+                          label: estaAgenteOnline(terminal)
+                            ? "Atualizar agente"
+                            : "Atualizar agente (agente offline)",
+                          icon: <RotateCw size={15} />,
+                          disabled: !estaAgenteOnline(terminal) || enviandoComandoId === terminal.id,
+                          onSelect: () => void handleAtualizarAgente(terminal),
+                        },
+                        {
+                          value: "reiniciar",
+                          label: estaAgenteOnline(terminal)
+                            ? "Reiniciar terminal"
+                            : "Reiniciar terminal (agente offline)",
+                          icon: <Power size={15} />,
+                          danger: true,
+                          separatorBefore: true,
+                          disabled: !estaAgenteOnline(terminal) || enviandoComandoId === terminal.id,
+                          onSelect: () => setTerminalParaReiniciar(terminal),
+                        },
+                        {
+                          value: "revogar",
+                          label: "Revogar pareamento",
+                          icon: <ShieldOff size={15} />,
+                          danger: true,
+                          onSelect: () => setTerminalParaRevogar(terminal),
+                        },
+                        {
+                          value: "excluir",
+                          label: "Excluir terminal",
+                          icon: <Trash2 size={15} />,
+                          danger: true,
+                          onSelect: () => setTerminalParaExcluir(terminal),
+                        },
+                      ]}
+                    />
                   </TableCell>
                 </TableRow>
               );
