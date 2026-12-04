@@ -389,8 +389,13 @@ export async function listarDepartamentosDeUsuarios(): Promise<string[]> {
  * Abertura de chamado sem login: o nome digitado bate com alguém
  * cadastrado? Só responde sim/não (nada da pessoa sai daqui) -- serve
  * para a tela sugerir "entre com seu login". Ignora caixa e acento
- * ("ÁDERSON ROSSET" = "Aderson Rosset"); com 2+ palavras também vale o
- * começo do nome completo ("Aderson Rosset" casa "Aderson Rosset da Silva").
+ * ("ÁDERSON ROSSET" = "Aderson Rosset"). Casa, a partir de 3 letras:
+ *  - o nome inteiro, ou o começo dele em palavras completas ("pedro" e
+ *    "pedro henrique" casam "Pedro Henrique Ril");
+ *  - com 2+ palavras, também a última ainda incompleta ("pedro hen"),
+ *    para o aviso acompanhar a digitação;
+ *  - o login ou o e-mail ("pedro.ril", "pedro.ril@...").
+ * Uma palavra só incompleta ("ped") não casa, para não sugerir à toa.
  */
 export async function existeUsuarioComNome(nome: string): Promise<boolean> {
   const limpo = nome.trim().replace(/\s+/g, " ");
@@ -403,15 +408,19 @@ export async function existeUsuarioComNome(nome: string): Promise<boolean> {
   const result = await pool
     .request()
     .input("nome", sql.NVarChar(200), limpo)
-    .input("prefixo", sql.NVarChar(210), palavras >= 2 ? `${escapado} %` : null)
+    .input("palavrasCompletas", sql.NVarChar(210), `${escapado} %`)
+    .input("ultimaIncompleta", sql.NVarChar(210), palavras >= 2 ? `${escapado}%` : null)
     .query<{ total: number }>(`
       SELECT COUNT(*) AS [total]
       FROM dbo.portal_usuarios
       WHERE [ativo] = 1
         AND (
           LTRIM(RTRIM([nome_exibicao])) COLLATE Latin1_General_CI_AI = @nome COLLATE Latin1_General_CI_AI
-          OR (@prefixo IS NOT NULL
-              AND [nome_exibicao] COLLATE Latin1_General_CI_AI LIKE @prefixo COLLATE Latin1_General_CI_AI)
+          OR [nome_exibicao] COLLATE Latin1_General_CI_AI LIKE @palavrasCompletas COLLATE Latin1_General_CI_AI
+          OR (@ultimaIncompleta IS NOT NULL
+              AND [nome_exibicao] COLLATE Latin1_General_CI_AI LIKE @ultimaIncompleta COLLATE Latin1_General_CI_AI)
+          OR [sam_account_name] COLLATE Latin1_General_CI_AI = @nome COLLATE Latin1_General_CI_AI
+          OR [email] COLLATE Latin1_General_CI_AI = @nome COLLATE Latin1_General_CI_AI
         );
     `);
 

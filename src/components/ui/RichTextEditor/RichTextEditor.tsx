@@ -357,8 +357,14 @@ export function RichTextEditor({
     onSemeado?.();
   }, [editor, precisaSemear, onSemeado, value]);
 
+  /*
+   * Sem emitir "update": mudar a editabilidade não muda o conteúdo. Com o
+   * padrão (emitir), o editor recém-criado mandava o próprio conteúdo
+   * vazio pelo onChange e apagava um `value` que o pai acabou de definir
+   * (ex: rascunho recuperado na abertura de chamado depois do login).
+   */
   useEffect(() => {
-    editor?.setEditable(!disabled);
+    editor?.setEditable(!disabled, false);
   }, [disabled, editor]);
 
   /*

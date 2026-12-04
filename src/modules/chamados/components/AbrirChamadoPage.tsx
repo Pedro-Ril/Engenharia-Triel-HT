@@ -14,6 +14,7 @@ import { Field } from "@/components/ui/Field";
 import { FileUpload } from "@/components/ui/FileUpload";
 import { FormGrid } from "@/components/ui/FormGrid";
 import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { RichTextEditor } from "@/components/ui/RichTextEditor";
@@ -53,6 +54,44 @@ interface AbrirChamadoPageProps {
 
 const SEM_UNIDADE: OpcoesUnidadeChamado = { modo: "nenhuma", unidades: [] };
 
+/* Rascunho guardado ao ir para o login a partir da abertura sem login (ver irParaLogin). */
+const CHAVE_RASCUNHO = "chamados-abrir-rascunho";
+
+interface RascunhoChamado {
+  setorId: string;
+  categoriaId: string;
+  prioridade: string;
+  titulo: string;
+  patrimonio: string;
+  descricao: string;
+  descricaoTexto: string;
+}
+
+/* Lê e apaga o rascunho (vale uma vez); qualquer coisa fora do formato é ignorada. */
+function lerRascunho(): RascunhoChamado | null {
+  try {
+    const bruto = sessionStorage.getItem(CHAVE_RASCUNHO);
+    sessionStorage.removeItem(CHAVE_RASCUNHO);
+    if (!bruto) return null;
+    const valor = JSON.parse(bruto) as Record<string, unknown>;
+    const campos: (keyof RascunhoChamado)[] = [
+      "setorId",
+      "categoriaId",
+      "prioridade",
+      "titulo",
+      "patrimonio",
+      "descricao",
+      "descricaoTexto",
+    ];
+    if (!valor || typeof valor !== "object" || campos.some((campo) => typeof valor[campo] !== "string")) {
+      return null;
+    }
+    return valor as unknown as RascunhoChamado;
+  } catch {
+    return null;
+  }
+}
+
 function unidadeInicial(opcoes: OpcoesUnidadeChamado): string {
   return opcoes.modo === "fixa" ? (opcoes.unidades[0]?.id ?? "") : "";
 }
@@ -77,22 +116,33 @@ export function AbrirChamadoPage({
   /*
    * Sem login: o nome digitado é de alguém cadastrado? Aí sugere entrar
    * com o login (o chamado sai com empresa/unidade/departamento certos e
-   * aparece em "Meus chamados"). Guarda o nome que foi conferido para o
-   * aviso sumir na hora em que a pessoa muda o texto.
+   * aparece em "Meus chamados"). Confere 250 ms depois da última tecla,
+   * com cache por nome (voltar a um nome já conferido responde na hora).
+   * O aviso continua enquanto a pessoa segue digitando a partir do nome
+   * que casou ("pedro" → "pedro hen…") e só some se a nova conferência
+   * disser que não casa -- sem piscar a cada letra.
    */
-  const [nomeConferidoComCadastro, setNomeConferidoComCadastro] = useState<string | null>(null);
+  const [conferenciaNome, setConferenciaNome] = useState<{ nome: string; tem: boolean } | null>(null);
+  const cacheConferenciaRef = useRef(new Map<string, boolean>());
 
   useEffect(() => {
     if (usuarioLogado) return;
     const digitado = nome.trim();
     if (digitado.length < 3) return;
 
+    const chave = digitado.toLowerCase();
+    const emCache = cacheConferenciaRef.current.get(chave);
     let cancelado = false;
-    const temporizador = setTimeout(() => {
-      void nomeTemCadastro(digitado).then((tem) => {
-        if (!cancelado) setNomeConferidoComCadastro(tem ? digitado : null);
-      });
-    }, 400);
+    const temporizador = setTimeout(
+      () => {
+        const conferir = emCache !== undefined ? Promise.resolve(emCache) : nomeTemCadastro(digitado);
+        void conferir.then((tem) => {
+          cacheConferenciaRef.current.set(chave, tem);
+          if (!cancelado) setConferenciaNome({ nome: digitado, tem });
+        });
+      },
+      emCache !== undefined ? 0 : 250
+    );
 
     return () => {
       cancelado = true;
@@ -100,7 +150,55 @@ export function AbrirChamadoPage({
     };
   }, [nome, usuarioLogado]);
 
-  const sugerirLogin = !usuarioLogado && nomeConferidoComCadastro !== null && nomeConferidoComCadastro === nome.trim();
+  const nomeDigitado = nome.trim();
+  const sugerirLogin =
+    !usuarioLogado &&
+    nomeDigitado.length >= 3 &&
+    conferenciaNome?.tem === true &&
+    nomeDigitado.toLowerCase().startsWith(conferenciaNome.nome.toLowerCase());
+
+  /* Segunda validação: na hora de enviar, nome de alguém cadastrado pergunta se não quer entrar antes. */
+  const [perguntandoLogin, setPerguntandoLogin] = useState(false);
+  const [rascunhoRestaurado, setRascunhoRestaurado] = useState(false);
+
+  /*
+   * Ir para o login guarda o que já foi preenchido (sessionStorage, só
+   * nesta aba) e a tela devolve tudo na volta -- menos anexos e imagens
+   * coladas, que não dá para guardar.
+   */
+  function irParaLogin() {
+    try {
+      const rascunho: RascunhoChamado = { setorId, categoriaId, prioridade, titulo, patrimonio, descricao, descricaoTexto };
+      sessionStorage.setItem(CHAVE_RASCUNHO, JSON.stringify(rascunho));
+    } catch {
+      /* Sem sessionStorage: só não recupera o preenchido. */
+    }
+    window.location.assign(`/login?next=${encodeURIComponent("/chamados")}`);
+  }
+
+  useEffect(() => {
+    if (!usuarioLogado) return;
+    const rascunho = lerRascunho();
+    if (!rascunho) return;
+
+    const setorValido = setores.some((setor) => setor.id === rascunho.setorId) ? rascunho.setorId : "";
+    const categoriaValida = categorias.some(
+      (categoria) => categoria.id === rascunho.categoriaId && categoria.setorId === setorValido
+    )
+      ? rascunho.categoriaId
+      : "";
+
+    /* Devolve o rascunho guardado antes do login. Fica num efeito porque sessionStorage só existe no navegador (ler no useState quebraria a hidratação). */
+    setSetorId(setorValido);
+    setSetorIdAnterior(setorValido);
+    setCategoriaId(categoriaValida);
+    setPrioridade(rascunho.prioridade in PRIORIDADE_LABELS ? rascunho.prioridade : "");
+    setTitulo(rascunho.titulo.slice(0, 200));
+    setPatrimonio(rascunho.patrimonio.toUpperCase().slice(0, 50));
+    setDescricao(rascunho.descricao);
+    setDescricaoTexto(rascunho.descricaoTexto);
+    setRascunhoRestaurado(true);
+  }, [usuarioLogado, setores, categorias]);
   const [anexos, setAnexos] = useState<File[]>([]);
   const [solicitanteAlvo, setSolicitanteAlvo] = useState<UsuarioParaSelecao | null>(null);
   /* Abrir em nome de outra pessoa pede uma confirmação antes de enviar (já teve chamado aberto no nome errado). */
@@ -219,6 +317,23 @@ export function AbrirChamadoPage({
       return;
     }
 
+    /*
+     * Sem login, com nome de alguém cadastrado: pergunta antes de enviar
+     * se não quer entrar com o login. Se a conferência do nome ainda não
+     * voltou (enviou logo depois de digitar), confere agora.
+     */
+    if (!usuarioLogado) {
+      const digitado = nome.trim();
+      const tem =
+        conferenciaNome?.nome === digitado
+          ? conferenciaNome.tem
+          : (cacheConferenciaRef.current.get(digitado.toLowerCase()) ?? (await nomeTemCadastro(digitado)));
+      if (tem) {
+        setPerguntandoLogin(true);
+        return;
+      }
+    }
+
     await enviar();
   }
 
@@ -276,6 +391,7 @@ export function AbrirChamadoPage({
     } finally {
       setEnviando(false);
       setConfirmandoAlvo(false);
+      setPerguntandoLogin(false);
     }
   }
 
@@ -369,6 +485,14 @@ export function AbrirChamadoPage({
         <Stack gap={20}>
           {usuarioLogado ? (
             <Stack gap={12}>
+              {rascunhoRestaurado && (
+                <Alert variant="success" title="Seu chamado continua daqui">
+                  Recuperamos o que você tinha preenchido antes de entrar. Confira os campos e a
+                  unidade (agora é a do seu cadastro) — anexos e imagens coladas precisam ser
+                  incluídos de novo.
+                </Alert>
+              )}
+
               <Alert variant={solicitanteAlvo ? "warning" : "info"}>
                 {solicitanteAlvo ? (
                   <>
@@ -454,17 +578,16 @@ export function AbrirChamadoPage({
                   title="Você tem login no portal?"
                   icon={<LogIn />}
                   actions={
-                    <Link href={`/login?next=${encodeURIComponent("/chamados")}`}>
-                      <Button>
-                        <LogIn size={16} />
-                        Entrar
-                      </Button>
-                    </Link>
+                    <Button onClick={irParaLogin}>
+                      <LogIn size={16} />
+                      Entrar
+                    </Button>
                   }
                 >
                   Encontramos um usuário com esse nome. Entrando com seu login, o chamado fica no
                   seu nome, com sua empresa, unidade e departamento, e aparece em &quot;Meus
-                  chamados&quot;. Se preferir, dá para continuar sem login.
+                  chamados&quot;. O que você já preencheu continua aqui depois de entrar. Se
+                  preferir, dá para continuar sem login.
                 </Alert>
               )}
             </Stack>
@@ -615,6 +738,36 @@ export function AbrirChamadoPage({
           </Stack>
         </Stack>
       </Card>
+
+      {!usuarioLogado && (
+        <Modal
+          open={perguntandoLogin}
+          title="Você tem login no portal?"
+          size="small"
+          onClose={() => !enviando && setPerguntandoLogin(false)}
+          footer={
+            <Stack direction="row" justify="end" gap={10} wrap>
+              <Button variant="secondary" disabled={enviando} onClick={() => setPerguntandoLogin(false)}>
+                Voltar
+              </Button>
+              <Button variant="secondary" loading={enviando} onClick={() => void enviar()}>
+                Abrir sem login
+              </Button>
+              <Button disabled={enviando} onClick={irParaLogin}>
+                <LogIn size={16} />
+                Entrar com meu login
+              </Button>
+            </Stack>
+          }
+        >
+          <Alert variant="info">
+            Encontramos um usuário do portal com o nome <strong>{nome.trim()}</strong>. Entrando com o
+            login, o chamado fica no seu nome, com sua empresa, unidade e departamento, e você
+            acompanha tudo em &quot;Meus chamados&quot;. O que você preencheu continua aqui depois de
+            entrar (anexos e imagens coladas precisam ser incluídos de novo).
+          </Alert>
+        </Modal>
+      )}
 
       {solicitanteAlvo && usuarioLogado && (
         <ConfirmDialog
