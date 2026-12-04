@@ -535,6 +535,7 @@ export function TransferenciaPageClient({ ehAdministrador }: TransferenciaPageCl
                 files={arquivos}
                 onFilesChange={setArquivos}
                 multiple
+                botaoGaleria
                 maxSizeMB={1024 * 1024}
                 limiteTexto="Sem limite de tamanho"
                 disabled={enviando}

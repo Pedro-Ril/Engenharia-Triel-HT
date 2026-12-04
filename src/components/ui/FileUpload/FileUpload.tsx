@@ -9,6 +9,7 @@ import {
 import {
   AlertCircle,
   FileText,
+  Images,
   UploadCloud,
   X,
 } from "lucide-react";
@@ -31,6 +32,15 @@ interface FileUploadProps {
    * sentido pro usuário.
    */
   limiteTexto?: string;
+  /*
+   * Botão extra "Fotos e vídeos da galeria", só em tela de toque (CSS
+   * pointer: coarse). No Android, o campo sem `accept` abre o gerenciador
+   * de arquivos; dele até a Galeria/Fotos o pedido de "vários" se perde e
+   * o app só deixa escolher um. Com accept só de imagem/vídeo o Chrome abre
+   * direto o seletor de fotos do sistema, que marca vários com um toque
+   * cada. No iPhone abre a Fototeca, também com vários. Exige `multiple`.
+   */
+  botaoGaleria?: boolean;
   files?: File[];
   hasError?: boolean;
   onFilesChange?: (files: File[]) => void;
@@ -100,12 +110,14 @@ export function FileUpload({
   disabled = false,
   maxSizeMB = 10,
   limiteTexto,
+  botaoGaleria = false,
   files,
   hasError = false,
   onFilesChange,
   className = "",
 }: FileUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const galeriaRef = useRef<HTMLInputElement>(null);
 
   const [internalFiles, setInternalFiles] =
     useState<File[]>([]);
@@ -284,6 +296,35 @@ export function FileUpload({
           </span>
         </button>
       </div>
+
+      {botaoGaleria && multiple && (
+        <>
+          <input
+            ref={galeriaRef}
+            id={`${id}-galeria`}
+            type="file"
+            accept="image/*,video/*"
+            multiple
+            disabled={disabled}
+            className={styles.input}
+            tabIndex={-1}
+            aria-hidden="true"
+            onChange={handleInputChange}
+          />
+          <button
+            type="button"
+            className={styles.galeriaButton}
+            disabled={disabled}
+            onClick={() => galeriaRef.current?.click()}
+          >
+            <Images aria-hidden="true" />
+            <span className={styles.galeriaTexto}>
+              <strong>Fotos e vídeos da galeria</strong>
+              <span>Toque em várias de uma vez</span>
+            </span>
+          </button>
+        </>
+      )}
 
       {errorMessage && (
         <div
