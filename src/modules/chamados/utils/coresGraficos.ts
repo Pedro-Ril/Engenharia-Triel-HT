@@ -20,17 +20,29 @@ export const CORES_STATUS: Record<string, string> = {
 };
 
 /*
- * Prioridade é ordenada (baixa → urgente): rampa de um tom só, do claro
- * ao escuro. O nome da prioridade já está no eixo, a cor só reforça a escala.
+ * Prioridade vai do frio ao quente (baixa → urgente), para a gravidade
+ * saltar aos olhos. Validada: vizinhas separadas para daltonismo e visão
+ * normal; o nome de cada prioridade fica no eixo.
  */
 export const CORES_PRIORIDADE: Record<string, string> = {
-  baixa: "#84b9f3",
-  media: "#519ced",
-  alta: "#2370cd",
-  urgente: "#1757ac",
+  baixa: "#6aabf1",
+  media: "#2370cd",
+  alta: "#f47230",
+  urgente: "#b3261e",
 };
 
-/* Barras de uma série só (por setor, atendente, empresa...): uma cor, o eixo identifica cada barra. */
-export const COR_SERIE_UNICA = "#257de0";
+/*
+ * Gráficos de barras de uma série só: cada gráfico com a sua cor da paleta
+ * categórica (todos no mesmo azul ficava monótono). Dentro de um gráfico é
+ * uma cor só -- quem identifica cada barra é o eixo.
+ */
+export const CORES_BARRAS = {
+  setor: "#257de0",
+  atendente: "#6a4ce2",
+  empresa: "#00a888",
+  unidade: "#f47230",
+  departamento: "#e24d8b",
+  categoria: "#d28e05",
+} as const;
 
 export const COR_TEXTO_GRAFICO = "var(--text-soft)";

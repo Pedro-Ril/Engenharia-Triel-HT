@@ -39,7 +39,7 @@ import type { FiltrosDashboardParams } from "../services/chamados.service";
 import {
   CORES_PRIORIDADE,
   CORES_STATUS,
-  COR_SERIE_UNICA,
+  CORES_BARRAS,
   COR_TEXTO_GRAFICO,
 } from "../utils/coresGraficos";
 import { formatarDataSimples } from "../utils/exportarChamado";
@@ -393,7 +393,7 @@ export function DashboardChamadosPage({
       <XAxis type="number" allowDecimals={false} />
       <YAxis type="category" dataKey="setorNome" width={160} tick={{ fontSize: 12 }} />
       <Tooltip {...TOOLTIP_GRAFICO_TEMA} />
-      <Bar dataKey="total" name="Chamados" fill={COR_SERIE_UNICA} radius={[0, 8, 8, 0]} />
+      <Bar dataKey="total" name="Chamados" fill={CORES_BARRAS.setor} radius={[0, 8, 8, 0]} />
     </BarChart>
   );
 
@@ -403,7 +403,7 @@ export function DashboardChamadosPage({
       <XAxis type="number" allowDecimals={false} />
       <YAxis type="category" dataKey="atendenteNome" width={160} tick={{ fontSize: 12 }} />
       <Tooltip {...TOOLTIP_GRAFICO_TEMA} />
-      <Bar dataKey="total" name="Chamados" fill={COR_SERIE_UNICA} radius={[0, 8, 8, 0]} />
+      <Bar dataKey="total" name="Chamados" fill={CORES_BARRAS.atendente} radius={[0, 8, 8, 0]} />
     </BarChart>
   );
 
@@ -420,7 +420,7 @@ export function DashboardChamadosPage({
         tickFormatter={(valor: string) => (valor.length > 44 ? `${valor.slice(0, 43)}…` : valor)}
       />
       <Tooltip {...TOOLTIP_GRAFICO_TEMA} />
-      <Bar dataKey="total" name="Chamados" fill={COR_SERIE_UNICA} radius={[0, 8, 8, 0]} />
+      <Bar dataKey="total" name="Chamados" fill={CORES_BARRAS.empresa} radius={[0, 8, 8, 0]} />
     </BarChart>
   );
 
@@ -430,7 +430,7 @@ export function DashboardChamadosPage({
       <XAxis type="number" allowDecimals={false} />
       <YAxis type="category" dataKey="unidade" width={160} tick={{ fontSize: 12 }} />
       <Tooltip {...TOOLTIP_GRAFICO_TEMA} />
-      <Bar dataKey="total" name="Chamados" fill={COR_SERIE_UNICA} radius={[0, 8, 8, 0]} />
+      <Bar dataKey="total" name="Chamados" fill={CORES_BARRAS.unidade} radius={[0, 8, 8, 0]} />
     </BarChart>
   );
 
@@ -440,7 +440,7 @@ export function DashboardChamadosPage({
       <XAxis type="number" allowDecimals={false} />
       <YAxis type="category" dataKey="departamento" width={160} tick={{ fontSize: 12 }} />
       <Tooltip {...TOOLTIP_GRAFICO_TEMA} />
-      <Bar dataKey="total" name="Chamados" fill={COR_SERIE_UNICA} radius={[0, 8, 8, 0]} />
+      <Bar dataKey="total" name="Chamados" fill={CORES_BARRAS.departamento} radius={[0, 8, 8, 0]} />
     </BarChart>
   );
 
@@ -450,7 +450,7 @@ export function DashboardChamadosPage({
       <XAxis type="number" allowDecimals={false} />
       <YAxis type="category" dataKey="categoria" width={160} tick={{ fontSize: 12 }} />
       <Tooltip {...TOOLTIP_GRAFICO_TEMA} />
-      <Bar dataKey="total" name="Chamados" fill={COR_SERIE_UNICA} radius={[0, 8, 8, 0]} />
+      <Bar dataKey="total" name="Chamados" fill={CORES_BARRAS.categoria} radius={[0, 8, 8, 0]} />
     </BarChart>
   );
 
