@@ -46,6 +46,10 @@ async function handlePOST(request: Request) {
       body.acao === "reprocessar"
     ) {
       acao = { ambiente, plugin: body.plugin, acao: "reprocessar", nome: requiredText(body.nome, "nome", 200) };
+    } else if (body.plugin === "replace-revision" && body.acao === "vigia") {
+      const dias = optionalInteger(body.dias, "dias", 30);
+      if (dias < 1 || dias > 400) throw new ValidationError("O período deve estar entre 1 e 400 dias.");
+      acao = { ambiente, plugin: "replace-revision", acao: "vigia", dias };
     } else if (body.plugin === "thumbnail-discovery" && body.acao === "gerar") {
       acao = { ambiente, plugin: "thumbnail-discovery", acao: "gerar", nome: requiredText(body.nome, "nome", 200) };
     } else if (body.plugin === "thumbnail-discovery" && body.acao === "carga_antiga") {

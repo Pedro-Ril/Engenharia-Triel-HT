@@ -127,6 +127,8 @@ export const GATILHO: Record<GatilhoExecucao3dx, string> = {
   salvamento: "Salvamento (conector)",
   descoberta: "Busca de miniaturas",
   carga_antiga: "Carga antiga (miniaturas)",
+  reagendado: "Nova tentativa (reserva)",
+  vigia: "Vigia de duplicidade",
 };
 
 export const NIVEL_EVENTO: Record<NivelEvento3dx, { label: string; variante: VarianteBadge }> = {
@@ -144,6 +146,12 @@ export const ACAO_ITEM: Record<string, string> = {
   revisao_obsoleta: "Revisão obsoletada",
   seria_revisao_obsoleta: "Revisão seria obsoletada",
   pai_nao_liberado: "Conjunto não liberado (mantido)",
+  pai_reservado: "Conjunto reservado (troca adiada)",
+  seria_adiado_reservado: "Conjunto reservado (seria adiado)",
+  pai_reservado_pendente: "Conjunto ainda reservado (não trocado)",
+  pai_ja_atualizado: "Conjunto já atualizado (nada a trocar)",
+  duplicidade_encontrada: "Componente duplicado no conjunto",
+  duplicidade_ja_avisada: "Duplicidade já avisada",
   vinculo_criado: "Vínculo criado",
   seria_vinculo_criado: "Vínculo seria criado",
   estado_corrigido: "Estado entregue do banco",

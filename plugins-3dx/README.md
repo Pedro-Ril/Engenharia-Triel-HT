@@ -73,7 +73,7 @@ Toda mudança em um jar sobe a versão **dele**: a constante `VERSION` do módul
 
 Ao mudar um jar: suba `VERSION` **e** acrescente a linha correspondente em `releases()`/`RELEASES`. Texto com acento, uma ou duas frases, do ponto de vista de quem usa.
 
-Versões atuais: núcleo 1.4.0, título (`duplicate-title`) 6.2.1, revisão (`replace-revision`) 7.2.1, desenho (`drawing-config-link`) 3.2.1, estado pelo banco (`maturity-state`) 1.3.0, salvamento do conector (`ief-checkin`) 1.3.1. Documentação completa: "Documentação Técnica - Plugins e melhorias do 3DEXPERIENCE" (pasta Portal Triel-HT).
+Versões atuais: núcleo 1.4.0, título (`duplicate-title`) 6.2.1, revisão (`replace-revision`) 7.2.1 em produção e 7.3.2 no dev-plm (desde 04/12/2026), desenho (`drawing-config-link`) 3.2.1, estado pelo banco (`maturity-state`) 1.3.0, salvamento do conector (`ief-checkin`) 1.3.1. Documentação completa: "Documentação Técnica - Plugins e melhorias do 3DEXPERIENCE" (pasta Portal Triel-HT).
 
 ## Depois de um hotfix ou atualização do 3DEXPERIENCE
 
@@ -109,6 +109,52 @@ Gera `out/` com os jars e `TrielIefCheckin-classes.tar.gz` (classe corrigida par
 **Na atualização (hotfix/upgrade) da plataforma:**
 - confira se os 5 jars continuam no `WEB-INF/lib`, porque a Dassault pode recriar a pasta;
 - refaça os testes de cada plugin no `dev-plm` antes da produção.
+
+## replace-revision: conjunto reservado e vigia de duplicidade (7.3.0)
+
+**O defeito (04/12/2026, conjuntos 311033 e 220444):** a troca de revisão da Dassault (`IConnectionAuthoringServices.replace`)
+**sempre** cria uma `VPMInstance` nova e apaga a antiga. Para instância de produto o algoritmo é fixo: `replaceAlgorithmKindOf`
+devolve 0 (DuplicateDelete) no adaptador padrão, e só o EBOM usa o ChangeTo, que mantém a instância. Nenhum parâmetro muda isso,
+e as instâncias novas têm `physicalid` e `logicalid` novos (conferido no dev-plm). O conector do SOLIDWORKS salva a estrutura
+pelo ID da instância que o cliente guardou (`ENOPSUIEFObjectAuthoringAdapterServices.updateXCADInstances`). Quem estava com o
+conjunto aberto antes da troca salva com o ID antigo, que não existe mais, e o conector cria outra instância. Resultado: o
+componente fica duplicado na estrutura do 3DX, na mesma posição. O arquivo do SOLIDWORKS não fica duplicado.
+
+**Proteção 1 — conjunto reservado não é trocado na hora.** Logo antes da troca, o plugin confere `reserved`/`reservedby` do pai.
+Se o pai estiver reservado:
+- fica como está, com o item `pai_reservado` na execução e no e-mail de revisão trocada;
+- o plugin enfileira um trabalho `reagendado`, que tenta de novo só esses pais a cada `reservaEsperaMin` (padrão 30), sem
+  esperar a liberação e sem obsoletar de novo;
+- passado `reservaPrazoHoras` (padrão 24) com o pai ainda reservado, vira `pai_reservado_pendente`: falha, com aviso por e-mail
+  para a lista "Falha do plugin", e o conjunto não é trocado. Depois que a reserva sair, use Reprocessar no Portal.
+
+Se, na nova tentativa, o pai já não usar nenhuma revisão anterior (alguém atualizou e salvou no SOLIDWORKS), ela registra o
+item `pai_ja_atualizado` e não troca nada (7.3.2). Se outra revisão for liberada nesse meio tempo, a nova tentativa encerra (a peça não está mais RELEASED) e a liberação nova
+cuida desses pais. Sem reserva não há como saber se alguém está com o conjunto aberto (foi o caso do 220444). Para isso existe
+a proteção 2.
+
+**Proteção 2 — vigia de duplicidade (só leitura).** A cada `vigiaIntervaloMin` (padrão 60; os dois nós agendam, mas só enfileira
+quem não achar uma vigia no intervalo), o plugin pega no Portal os conjuntos que ele atualizou em ATIVO nos últimos `vigiaDias`
+(padrão 30). Em cada um, procura instâncias da peça trocada com a mesma matriz de posição (`LPAbstractInstance.V_matrix_1..12`,
+arredondada a 1e-6).
+- Cada duplicidade nova vira o item `duplicidade_encontrada` (falha) e um e-mail próprio para a lista "Falha do plugin", com
+  o que fazer.
+- A mesma duplicidade (mesmo conjunto e mesmas instâncias) não é avisada de novo.
+- Rodada sem nada novo fica "ignorada".
+- Para conferir na hora: em Ações > Conjuntos com componente duplicado, escolha o período em dias. As já avisadas aparecem
+  como `duplicidade_ja_avisada`.
+- `vigiaAtivo=false` desliga a vigia.
+
+Gatilhos novos `reagendado` e `vigia`: migração 0186.
+
+**7.3.1 — só a revisão mais nova dispara a troca.** A trava antiga comparava `id` com `last.id`, mas no 3DX `last.id` devolve
+o próprio objeto (e `islast` é TRUE) em todas as revisões, então ela nunca barrava nada. Na prática:
+- quando o plugin obsoleta as revisões anteriores, o serviço de maturidade leva junto os objetos CAD ligados, e cada um
+  passava pelo `onPostprocess` como se fosse uma liberação. Isso gerava execuções "barradas" (não ficou RELEASED, estado
+  OBSOLETE, ator User Agent). Eram inofensivas, mas apareceram 16 em produção antes de 04/12/2026;
+- liberar uma revisão antiga com outra mais nova já criada rebaixaria os conjuntos.
+
+Agora a trava usa `majorids.lastmajorid` (physicalid da revisão mais nova) comparado ao physicalid do objeto liberado.
 
 ## ief-checkin: correção do salvamento pelo conector CAD
 

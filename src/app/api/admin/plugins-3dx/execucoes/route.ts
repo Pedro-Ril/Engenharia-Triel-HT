@@ -30,6 +30,8 @@ const GATILHOS: GatilhoExecucao3dx[] = [
   "salvamento",
   "descoberta",
   "carga_antiga",
+  "reagendado",
+  "vigia",
 ];
 const DATA = /^\d{4}-\d{2}-\d{2}$/;
 

@@ -8,8 +8,10 @@ import { montarEmailHtml } from "@/lib/smtp/template-email";
  * Avisos dos Plugins 3DX e limpeza dos registros antigos -- agendador em processo, no padrão dos outros do portal.
  *
  * A cada 2 minutos olha as execuções que terminaram e ainda não foram "tratadas" (notificado_em nulo):
- *  - revisao_trocada: plugin replace-revision em ATIVO que trocou instância ou obsoletou revisão -> e-mail-resumo
- *    para a lista do evento;
+ *  - revisao_trocada: plugin replace-revision em ATIVO que trocou instância, obsoletou revisão ou adiou um conjunto
+ *    reservado -> e-mail-resumo para a lista do evento (a nova tentativa depois da reserva manda outro);
+ *  - duplicidade: vigia do replace-revision achou componente duplicado num conjunto atualizado -> e-mail próprio,
+ *    para a lista do evento "falha" (uma vez por duplicidade: o plugin não repete as já avisadas);
  *  - falha: qualquer plugin que terminou em falha/parcial -> e-mail para a lista do evento "falha";
  *  - salvamento_conector: execuções do ief-checkin com gatilho "salvamento" (timer órfão derrubou a sessão de um
  *    usuário, ou salvamento com erro no servidor). Não são falha do plugin: vão num único e-mail-resumo por
@@ -156,14 +158,24 @@ async function avisoRevisaoTrocada(execucao: ExecucaoParaAviso, itens: ItemAviso
   const trocas = itens.filter((i) => i.acao === "instancia_substituida");
   const obsoletas = itens.filter((i) => i.acao === "revisao_obsoleta");
   const naoLiberados = itens.filter((i) => i.acao === "pai_nao_liberado");
-  if (trocas.length === 0 && obsoletas.length === 0) return;
+  /* conjuntos reservados na hora: a troca fica para depois da reserva (nova tentativa automática) */
+  const reservados = itens.filter((i) => i.acao === "pai_reservado");
+  if (trocas.length === 0 && obsoletas.length === 0 && reservados.length === 0) return;
 
-  const assunto = `3DEXPERIENCE: ${peca(execucao)} liberada — ${trocas.length} conjunto(s) atualizado(s)`;
+  const novaTentativa = execucao.gatilho === "reagendado";
+  const assunto = novaTentativa
+    ? `3DEXPERIENCE: ${peca(execucao)} — ${trocas.length} conjunto(s) atualizado(s) após a reserva`
+    : `3DEXPERIENCE: ${peca(execucao)} liberada — ${trocas.length} conjunto(s) atualizado(s)`;
   const quem = execucao.ator_nome ?? execucao.ator_login ?? "—";
   const html = `
-    <p style="margin: 0 0 12px;">A liberação de <strong>${escaparHtml(peca(execucao))}</strong>
-      ${execucao.objeto_titulo ? `(${escaparHtml(execucao.objeto_titulo)})` : ""}
-      por <strong>${escaparHtml(quem)}</strong> atualizou automaticamente a revisão nos conjuntos liberados.</p>
+    <p style="margin: 0 0 12px;">${
+      novaTentativa
+        ? `Nova tentativa nos conjuntos que estavam <strong>reservados</strong> na liberação de
+           <strong>${escaparHtml(peca(execucao))}</strong> por <strong>${escaparHtml(quem)}</strong>.`
+        : `A liberação de <strong>${escaparHtml(peca(execucao))}</strong>
+           ${execucao.objeto_titulo ? `(${escaparHtml(execucao.objeto_titulo)})` : ""}
+           por <strong>${escaparHtml(quem)}</strong> atualizou automaticamente a revisão nos conjuntos liberados.`
+    }</p>
     ${trocas.length ? `<p style="margin: 0 0 6px;"><strong>Conjuntos atualizados</strong></p>` : ""}
     ${tabela(
       ["Conjunto", "Título", "Responsável", "De", "Para", "Situação"],
@@ -183,6 +195,22 @@ async function avisoRevisaoTrocada(execucao: ExecucaoParaAviso, itens: ItemAviso
         escaparHtml(i.alvo_nome),
         escaparHtml(i.alvo_revisao),
         i.sucesso ? "OBSOLETA" : `<span style="color: #b91c1c;">${escaparHtml(i.mensagem ?? "falha")}</span>`,
+      ])
+    )}
+    ${
+      reservados.length
+        ? `<p style="margin: 0 0 6px;"><strong>Conjuntos reservados — troca adiada</strong></p>
+           <p style="margin: 0 0 6px; color: #6b7280; font-size: 12px;">Quem reservou pode estar com o conjunto aberto
+             no SOLIDWORKS: trocar agora duplicaria o componente quando ele salvar. O plugin tenta de novo depois que a
+             reserva sair.</p>`
+        : ""
+    }
+    ${tabela(
+      ["Conjunto", "Título", "Situação"],
+      reservados.map((i) => [
+        `${escaparHtml(i.alvo_nome)} ${escaparHtml(i.alvo_revisao)}`,
+        escaparHtml(i.alvo_titulo),
+        escaparHtml(i.mensagem),
       ])
     )}
     ${
@@ -216,6 +244,43 @@ async function avisoFalha(execucao: ExecucaoParaAviso, itens: ItemAviso[]): Prom
           escaparHtml(i.mensagem),
         ])
     )}
+    <p style="margin: 0; color: #6b7280; font-size: 12px;">Detalhes em Administração → Plugins 3DX → Execuções.</p>`;
+  await enviar(execucao, "falha", assunto, html);
+}
+
+/* Execução da vigia de duplicidade (automática ou pela ação manual): tem itens de duplicidade. */
+function ehVigiaDuplicidade(execucao: ExecucaoParaAviso, itens: ItemAviso[]): boolean {
+  return (
+    execucao.plugin_chave === "replace-revision" &&
+    itens.some((i) => i.acao === "duplicidade_encontrada" || i.acao === "duplicidade_ja_avisada")
+  );
+}
+
+/*
+ * Vigia do replace-revision: conjunto atualizado pelo plugin ficou com o componente trocado mais de uma vez na mesma
+ * posição. Não é falha do plugin em si, mas é o mesmo público: vai para a lista do evento "falha".
+ */
+async function avisoDuplicidade(execucao: ExecucaoParaAviso, itens: ItemAviso[]): Promise<void> {
+  const novas = itens.filter((i) => i.acao === "duplicidade_encontrada" && !i.sucesso);
+  if (novas.length === 0) return;
+  const assunto = `3DEXPERIENCE: ${novas.length} conjunto(s) com componente duplicado após a troca de revisão`;
+  const html = `
+    <p style="margin: 0 0 12px;">A vigia do plugin <strong>${escaparHtml(execucao.plugin_nome)}</strong> encontrou
+      conjunto(s) com o componente trocado <strong>mais de uma vez na mesma posição</strong>. Acontece quando alguém
+      estava com o conjunto aberto no SOLIDWORKS antes da troca automática e salvou depois: o conector cria outra
+      instância do componente.</p>
+    ${tabela(
+      ["Conjunto", "Título", "Responsável", "Componente", "Instâncias"],
+      novas.map((i) => [
+        `${escaparHtml(i.alvo_nome)} ${escaparHtml(i.alvo_revisao)}`,
+        escaparHtml(i.alvo_titulo),
+        escaparHtml(i.alvo_owner),
+        escaparHtml(i.valor_antes),
+        escaparHtml(i.valor_depois),
+      ])
+    )}
+    <p style="margin: 0 0 12px;">Para corrigir: abra o conjunto atualizado pelo 3DEXPERIENCE, apague as instâncias a
+      mais desse componente, salve e confira a estrutura.</p>
     <p style="margin: 0; color: #6b7280; font-size: 12px;">Detalhes em Administração → Plugins 3DX → Execuções.</p>`;
   await enviar(execucao, "falha", assunto, html);
 }
@@ -308,7 +373,10 @@ export async function processarAvisos(): Promise<number> {
       ) {
         await avisoRevisaoTrocada(execucao, itens);
       }
-      if ((execucao.status === "falha" || execucao.status === "parcial") && !ehSalvamentoConector(execucao)) {
+      if (ehVigiaDuplicidade(execucao, itens)) {
+        /* duplicidade nova = item com falha; o e-mail é próprio (com o que fazer), não o genérico de falha */
+        await avisoDuplicidade(execucao, itens);
+      } else if ((execucao.status === "falha" || execucao.status === "parcial") && !ehSalvamentoConector(execucao)) {
         await avisoFalha(execucao, itens);
       }
     } catch (erro) {

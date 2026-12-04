@@ -61,6 +61,11 @@ export const PARAMETROS_PLUGIN: Record<
     esperaLiberacaoSeg: { tipo: "numero", label: "Espera pela liberação (s)", min: 10, max: 900 },
     obsoletarAnteriores: { tipo: "booleano", label: "Obsoletar revisões anteriores liberadas" },
     papel: { tipo: "texto", label: "Contexto de segurança para ação manual" },
+    reservaEsperaMin: { tipo: "numero", label: "Conjunto reservado: nova tentativa a cada (min)", min: 5, max: 1440 },
+    reservaPrazoHoras: { tipo: "numero", label: "Conjunto reservado: prazo antes do aviso (h)", min: 1, max: 720 },
+    vigiaAtivo: { tipo: "booleano", label: "Vigia de componente duplicado ativa" },
+    vigiaIntervaloMin: { tipo: "numero", label: "Vigia: intervalo (min)", min: 10, max: 1440 },
+    vigiaDias: { tipo: "numero", label: "Vigia: conjuntos atualizados nos últimos (dias)", min: 1, max: 400 },
   },
   "drawing-config-link": {
     papel: { tipo: "texto", label: "Contexto de segurança" },
@@ -788,6 +793,12 @@ export async function criarAcaoManual(acao: AcaoManual3dx, usuario: PortalUsuari
     parametros = { acao: "varredura", limite: acao.limite };
     dedup = "drw:varredura";
     descricao = "varredura";
+  } else if (acao.acao === "vigia") {
+    nome = "Vigia de duplicidade";
+    parametros = { acao: "vigia", dias: acao.dias };
+    /* mesma chave da vigia automática: não roda duas ao mesmo tempo */
+    dedup = "rr:vigia";
+    descricao = `vigia de duplicidade (últimos ${acao.dias} dias)`;
   } else if (acao.acao === "carga_antiga") {
     nome = `Carga antiga ${acao.de} a ${acao.ate}`;
     parametros = { acao: "carga_antiga", de: acao.de, ate: acao.ate, maxItens: acao.maxItens };

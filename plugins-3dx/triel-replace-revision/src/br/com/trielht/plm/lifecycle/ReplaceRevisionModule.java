@@ -49,13 +49,24 @@ import java.util.TreeSet;
  * Pais em outros estados nao sao tocados (aparecem no registro como "pai_nao_liberado").
  * O conjunto pai NAO ganha revisao. Repetivel: rodar de novo so trata o que faltou.
  *
- * Parametros (Portal): maxInstancias, esperaLiberacaoSeg, obsoletarAnteriores, papel (so para acao manual).
+ * Conjunto RESERVADO (7.3.0): nao e trocado na hora. A troca cria uma instancia nova (o servico da Dassault apaga a
+ * antiga e cria outra, com outro physicalid) e o SOLIDWORKS de quem reservou, com a sessao aberta antes da troca,
+ * ainda conhece a instancia antiga: ao salvar, o conector nao a acha e cria outra -- o componente fica duplicado no
+ * 3DX (casos 311033 e 220444, 04/12/2026). O conjunto reservado fica para um trabalho "reagendado" (a cada
+ * reservaEsperaMin) ate a reserva sair; passado reservaPrazoHoras, vira falha (aviso por e-mail) e fica como esta.
+ *
+ * Vigia de duplicidade (7.3.0): a cada vigiaIntervaloMin, confere os conjuntos que o plugin atualizou nos ultimos
+ * vigiaDias e avisa quando o componente trocado aparece mais de uma vez na mesma posicao (a assinatura do salvamento
+ * com sessao antiga). So leitura; cada duplicidade e avisada uma vez. Acao manual no Portal: {"acao":"vigia","dias":N}.
+ *
+ * Parametros (Portal): maxInstancias, esperaLiberacaoSeg, obsoletarAnteriores, papel (so para acao manual),
+ * reservaEsperaMin, reservaPrazoHoras, vigiaAtivo, vigiaIntervaloMin, vigiaDias.
  * Acao manual no Portal: parametros {"nome": "<nome da peca>"} -- usa a ultima revisao, que deve estar RELEASED.
  */
 public class ReplaceRevisionModule implements PluginModule {
 
     public static final String KEY = "replace-revision";
-    public static final String VERSION = "7.2.1";
+    public static final String VERSION = "7.3.2";
 
     private static final String CHANGE_STATUS = "Change Status";
     private static final String RELEASED = "RELEASED";
@@ -95,6 +106,9 @@ public class ReplaceRevisionModule implements PluginModule {
         String owner;
         final List<Target> targets = new ArrayList<>();
         final TreeSet<String> oldRevs = new TreeSet<>();
+        /** quem reservou (null = livre), conferido logo antes da troca */
+        String reservedBy;
+        String reservedStart;
 
         String label() {
             return name + " " + revision + " '" + title + "'";
@@ -109,6 +123,19 @@ public class ReplaceRevisionModule implements PluginModule {
     @Override
     public String version() {
         return VERSION;
+    }
+
+    private java.util.concurrent.ScheduledExecutorService watch;
+
+    /** Vigia de duplicidade: confere a cada 5 min se chegou a hora (intervalo do Portal muda sem reiniciar). */
+    @Override
+    public void start() {
+        watch = DuplicateWatch.schedule();
+    }
+
+    @Override
+    public void stop() {
+        if (watch != null) watch.shutdownNow();
     }
 
     /** Partes internas da Dassault que este plugin usa (autoteste na subida; ver PluginModule.requires). */
@@ -130,6 +157,19 @@ public class ReplaceRevisionModule implements PluginModule {
     @Override
     public List<Release> releases() {
         return List.of(
+                Release.of("7.3.2", "2026-12-04", "Nova tentativa de conjunto reservado: quando o conjunto já foi "
+                        + "atualizado por alguém nesse meio tempo (por exemplo no SOLIDWORKS), a execução registra "
+                        + "\"Conjunto já atualizado\" em vez de só \"0 trocadas\"."),
+                Release.of("7.3.1", "2026-12-04", "Só a revisão mais nova da peça dispara a troca. A conferência "
+                        + "antiga não funcionava no 3DX (toda revisão se apresentava como a última), então as revisões "
+                        + "que o próprio plugin obsoletava entravam na fila e terminavam como \"barradas\"; e liberar uma "
+                        + "revisão antiga depois de criada uma mais nova trocaria a mais nova pela antiga nos conjuntos."),
+                Release.of("7.3.0", "2026-12-04", "Conjunto reservado não é trocado na hora: a troca da Dassault cria "
+                        + "uma instância nova e o SOLIDWORKS de quem reservou, com a sessão aberta antes, duplicava o "
+                        + "componente ao salvar. O conjunto fica para uma nova tentativa a cada 30 min até a reserva sair "
+                        + "(prazo padrão de 24 h; depois vira aviso de falha). Vigia de duplicidade: a cada hora confere "
+                        + "os conjuntos atualizados nos últimos 30 dias e avisa por e-mail quando o componente trocado "
+                        + "aparece mais de uma vez na mesma posição; também pela ação manual no Portal."),
                 Release.of("7.2.1", "2026-11-25", "Conjunto não liberado aparece uma vez só na execução, com quantas "
                         + "instâncias continuam na revisão anterior, o estado e o responsável (antes era uma linha por "
                         + "instância); o resumo conta também os conjuntos. Reprocessar pelo nome (Portal) usa a revisão "
@@ -167,15 +207,20 @@ public class ReplaceRevisionModule implements PluginModule {
             if (d == null || !d.getValidForCommand()) continue;
             String toState = d.getObjectValue("tostate");
             if (toState != null && !RELEASED.equals(toState)) continue;
-            // ordem: isProduct | type | name | revision | id | last.id | titulo
+            // ordem: isProduct | type | name | revision | id | titulo | majorids.lastmajorid (multivalorado: fica no
+            // fim e vale o primeiro). No 3DX cada revisao e uma "major": last.id == id e islast == TRUE em TODAS,
+            // por isso a conferencia antiga (id == last.id) nunca barrava nada -- a obsolescencia feita pelo proprio
+            // plugin (A e B viram OBSOLETE) entrava como "liberacao" e terminava "barrada" (dev, 04/12/2026), e liberar
+            // uma revisao antiga com outra mais nova ja criada trocaria as instancias da mais nova pela antiga.
             String[] o = Core.split(Mx.mql(context, "print bus $1 select $2 $3 $4 $5 $6 $7 $8 dump $9", pid,
-                    "type.kindof[VPMReference]", "type", "name", "revision", "id", "last.id", "attribute[PLMEntity.V_Name]",
-                    Core.SEP), 7);
-            if (o.length < 7 || !"TRUE".equalsIgnoreCase(o[0])) continue;
-            if (!o[4].equals(o[5])) continue; // nao e a ultima revisao
+                    "type.kindof[VPMReference]", "type", "name", "revision", "id", "attribute[PLMEntity.V_Name]",
+                    "majorids.lastmajorid", Core.SEP), -1);
+            if (o.length < 6 || !"TRUE".equalsIgnoreCase(o[0])) continue;
+            String lastMajor = o.length > 6 ? o[6].trim() : "";
+            if (!lastMajor.isEmpty() && !lastMajor.equalsIgnoreCase(pid)) continue; // nao e a revisao mais nova
             if (Core.lines(Mx.mql(context, "temp query bus $1 $2 $3 select $4 dump $5", o[1], o[2], "*", "id",
                     Core.SEP)).length <= 1) continue; // primeira revisao: nada a trocar
-            Job job = Job.of(KEY, "liberacao", cfg.mode).object(pid, o[4], o[1], o[2], o[3], o[6]);
+            Job job = Job.of(KEY, "liberacao", cfg.mode).object(pid, o[4], o[1], o[2], o[3], o[5]);
             job.actorLogin = user;
             job.dedupKey = "rev:" + o[4];
             job.delaySeconds = 5;
@@ -190,6 +235,10 @@ public class ReplaceRevisionModule implements PluginModule {
     public void run(Job job, Report rep, PluginConfig.Settings cfg) throws Exception {
         String role = job.param("papel", "");
         if (role.isBlank()) role = cfg.text("papel", "ctx::VPLMAdmin.Company Name.Default");
+        if (ACAO_VIGIA.equals(job.param("acao", ""))) {
+            DuplicateWatch.run(job, rep, cfg, role);
+            return;
+        }
         Mx.asSystem(role, ctx -> process(ctx, job, rep, cfg));
     }
 
@@ -197,16 +246,35 @@ public class ReplaceRevisionModule implements PluginModule {
         boolean sim = cfg.simulate();
         if (job.objectId == null && !resolveByName(ctx, job, rep)) return;
 
-        String cur = Mx.awaitState(ctx, rep, job.objectId, RELEASED, cfg.integer("esperaLiberacaoSeg", 30));
+        // nova tentativa dos conjuntos que estavam reservados: so eles, sem esperar liberacao nem obsoletar de novo
+        int attempt = (int) job.paramLong(RESERVA_TENTATIVA, 0);
+        boolean followUp = attempt > 0;
+        String cur = followUp ? Mx.state(ctx, job.objectId)
+                : Mx.awaitState(ctx, rep, job.objectId, RELEASED, cfg.integer("esperaLiberacaoSeg", 30));
         if (cur == null) return; // ainda nao gravou: volta para a fila e confere de novo
         if (!RELEASED.equals(cur)) {
-            rep.ignore(job.label() + " não ficou RELEASED em " + Mx.waitedSeconds(job) + " s (estado " + cur
-                    + "): liberação barrada por regra do 3DX ou cancelada");
+            rep.ignore(followUp
+                    ? job.label() + " não está mais liberada (estado " + cur + "): os conjuntos que estavam reservados "
+                            + "ficam para a próxima liberação da peça"
+                    : job.label() + " não ficou RELEASED em " + Mx.waitedSeconds(job) + " s (estado " + cur
+                            + "): liberação barrada por regra do 3DX ou cancelada");
             return;
         }
         Map<String, Parent> parents = new LinkedHashMap<>();
         Map<String, Kept> kept = new LinkedHashMap<>();
         findTargets(ctx, job, parents, kept);
+        int alreadyUpdated = 0;
+        if (followUp) {
+            List<String> only = List.of(job.param(RESERVA_PAIS, "").split(","));
+            parents.keySet().retainAll(only);
+            kept.keySet().retainAll(only);
+            // pai que nao usa mais revisao anterior: alguem ja trocou (ex.: atualizou no SOLIDWORKS e salvou)
+            for (String id : only) {
+                if (id.isBlank() || parents.containsKey(id) || kept.containsKey(id)) continue;
+                alreadyUpdated++;
+                reportAlreadyUpdated(ctx, job, rep, id.trim());
+            }
+        }
         int notReleased = kept.values().stream().mapToInt(k -> k.instances).sum();
         for (Kept k : kept.values()) {
             String revs = "rev " + String.join(", ", k.oldRevs);
@@ -222,9 +290,19 @@ public class ReplaceRevisionModule implements PluginModule {
         }
         String when = LocalDateTime.now().format(WHEN);
         int replaced = 0, parentsOk = 0;
+        List<Parent> reserved = new ArrayList<>();
         if (!parents.isEmpty()) {
             if (sim) {
                 for (Parent p : parents.values()) {
+                    if (checkReservation(ctx, p)) {
+                        reserved.add(p);
+                        rep.item("seria_adiado_reservado", true).target(p.pid, p.type, p.name, p.revision, p.title)
+                                .state(RELEASED, p.owner).change(revs(p) + " (" + p.targets.size() + " instância(s))",
+                                        "adiado")
+                                .message("Reservado por " + p.reservedBy + reservedSince(p)
+                                        + ": a troca ficaria para depois da reserva").add();
+                        continue;
+                    }
                     rep.item("seria_instancia_substituida", true).target(p.pid, p.type, p.name, p.revision, p.title)
                             .state(RELEASED, p.owner).change(revs(p) + " (" + p.targets.size() + " instância(s))",
                                     job.objectRevision).add();
@@ -234,6 +312,12 @@ public class ReplaceRevisionModule implements PluginModule {
                 INavBusProvider nav = NavigationServicesProvider.getNavBusProvider();
                 INavBusObject newRef = nav.createNavBusObject(ctx, oxid(ctx, job.objectPid));
                 for (Parent p : parents.values()) {
+                    // reservado = alguem pode estar com o conjunto aberto no SOLIDWORKS: trocar agora duplicaria
+                    // o componente quando ele salvar (ver o comentario da classe)
+                    if (checkReservation(ctx, p)) {
+                        reserved.add(p);
+                        continue;
+                    }
                     int done;
                     String note = null;
                     try {
@@ -258,17 +342,120 @@ public class ReplaceRevisionModule implements PluginModule {
                 }
             }
         }
-        int obsoleted = cfg.flag("obsoletarAnteriores", true) ? obsoletePrevious(ctx, job, rep, sim, when) : 0;
-        rep.summary(sim
-                ? "Simulação: " + parents.size() + " conjunto(s) liberado(s) seriam atualizados (" + total
-                        + " instância(s)); " + obsoleted + " revisão(ões) seriam obsoletadas; " + notReleased
-                        + " instância(s) em " + kept.size() + " conjunto(s) não liberado(s) ficam como estão"
-                : replaced + " instância(s) trocada(s) em " + parentsOk + " conjunto(s); " + obsoleted
-                        + " revisão(ões) obsoleta(s); " + notReleased + " instância(s) em " + kept.size()
-                        + " conjunto(s) não liberado(s) mantidas");
+        String pending = sim ? "" : deferReserved(job, rep, cfg, reserved, attempt);
+        int obsoleted = !followUp && cfg.flag("obsoletarAnteriores", true) ? obsoletePrevious(ctx, job, rep, sim, when) : 0;
+        String prefix = followUp ? "Nova tentativa " + attempt + " (conjuntos que estavam reservados): "
+                + (alreadyUpdated > 0 ? alreadyUpdated + " conjunto(s) já atualizado(s) antes dela; " : "") : "";
+        rep.summary(prefix + (sim
+                ? "Simulação: " + (parents.size() - reserved.size()) + " conjunto(s) liberado(s) seriam atualizados ("
+                        + total + " instância(s)); " + reserved.size() + " reservado(s) ficariam para depois; "
+                        + obsoleted + " revisão(ões) seriam obsoletadas; " + notReleased + " instância(s) em "
+                        + kept.size() + " conjunto(s) não liberado(s) ficam como estão"
+                : replaced + " instância(s) trocada(s) em " + parentsOk + " conjunto(s); " + pending
+                        + (followUp ? "" : obsoleted + " revisão(ões) obsoleta(s); ") + notReleased
+                        + " instância(s) em " + kept.size() + " conjunto(s) não liberado(s) mantidas"));
     }
 
-    private static final DateTimeFormatter MQL_DATE = DateTimeFormatter.ofPattern("M/d/yyyy h:mm:ss a", Locale.US);
+    // ------------------------------------------------------------------ conjunto reservado
+
+    /** Parametros do trabalho reagendado por reserva. */
+    static final String RESERVA_TENTATIVA = "reservaTentativa";
+    static final String RESERVA_DESDE = "reservaDesde";
+    static final String RESERVA_PAIS = "pais";
+    static final String ACAO_VIGIA = "vigia";
+    private static final DateTimeFormatter HOUR = DateTimeFormatter.ofPattern("dd/MM HH:mm");
+
+    /** Confere a reserva do conjunto agora (true = reservado; quem e desde quando ficam no Parent). */
+    private static boolean checkReservation(Context ctx, Parent p) throws Exception {
+        // ordem: reserved | reservedby | reservedstart
+        String[] r = Core.split(Mx.mql(ctx, "print bus $1 select $2 $3 $4 dump $5", p.id, "reserved", "reservedby",
+                "reservedstart", Core.SEP), 3);
+        if (r.length < 1 || !"TRUE".equalsIgnoreCase(r[0].trim())) {
+            p.reservedBy = null;
+            p.reservedStart = null;
+            return false;
+        }
+        p.reservedBy = r.length > 1 && !r[1].isBlank() ? r[1].trim() : "?";
+        p.reservedStart = r.length > 2 ? r[2].trim() : null;
+        return true;
+    }
+
+    private static String reservedSince(Parent p) {
+        LocalDateTime start = p.reservedStart == null ? null : parseMqlDate(p.reservedStart);
+        return start == null ? "" : " desde " + start.format(HOUR);
+    }
+
+    /**
+     * Conjuntos reservados: um trabalho "reagendado" volta a conferir em reservaEsperaMin, ate reservaPrazoHoras
+     * contadas da primeira tentativa. Esgotado o prazo, cada um vira falha (aviso por e-mail) e fica como esta.
+     * Devolve o trecho do resumo.
+     */
+    private static String deferReserved(Job job, Report rep, PluginConfig.Settings cfg, List<Parent> reserved,
+                                         int attempt) {
+        if (reserved.isEmpty()) return "";
+        long now = System.currentTimeMillis();
+        long since = attempt > 0 ? job.paramLong(RESERVA_DESDE, now) : now;
+        int waitMin = Math.max(5, cfg.integer("reservaEsperaMin", 30));
+        int limitHours = Math.max(1, cfg.integer("reservaPrazoHoras", 24));
+        LocalDateTime deadline = LocalDateTime.now().plusSeconds((since + limitHours * 3_600_000L - now) / 1000);
+        boolean expired = now - since >= limitHours * 3_600_000L;
+        for (Parent p : reserved) {
+            String before = revs(p) + " (" + p.targets.size() + " instância(s))";
+            if (expired) {
+                rep.item("pai_reservado_pendente", false).target(p.pid, p.type, p.name, p.revision, p.title)
+                        .state(RELEASED, p.owner).change(before, null)
+                        .message("Continua reservado por " + p.reservedBy + reservedSince(p) + "; prazo de " + limitHours
+                                + " h esgotado e a revisão NÃO foi trocada. Depois que a reserva sair, use Reprocessar "
+                                + "no Portal (nome da peça) ou troque a revisão no 3DEXPERIENCE.").add();
+            } else {
+                rep.item("pai_reservado", true).target(p.pid, p.type, p.name, p.revision, p.title)
+                        .state(RELEASED, p.owner).change(before, "adiado")
+                        .message("Reservado por " + p.reservedBy + reservedSince(p) + ": a troca fica para depois da "
+                                + "reserva (nova tentativa em " + waitMin + " min; prazo até "
+                                + deadline.format(HOUR) + ")").add();
+            }
+        }
+        if (expired) return reserved.size() + " conjunto(s) ainda reservado(s) após " + limitHours + " h (não trocados); ";
+
+        StringBuilder ids = new StringBuilder();
+        for (Parent p : reserved) {
+            if (ids.length() > 0) ids.append(',');
+            ids.append(p.id);
+        }
+        Job next = Job.of(KEY, "reagendado", job.mode).object(job.objectPid, job.objectId, job.objectType,
+                job.objectName, job.objectRevision, job.objectTitle);
+        next.actorLogin = job.actorLogin;
+        next.correlationId = job.correlationId;
+        next.dedupKey = "rev:" + job.objectId + ":reserva:" + (attempt + 1);
+        next.delaySeconds = waitMin * 60;
+        next.params = Json.createObjectBuilder().add("papel", job.param("papel", "")).add(RESERVA_TENTATIVA, attempt + 1)
+                .add(RESERVA_DESDE, since).add(RESERVA_PAIS, ids.toString()).build();
+        JobQueue.submit(next);
+        return reserved.size() + " conjunto(s) reservado(s) adiado(s) (nova tentativa em " + waitMin + " min); ";
+    }
+
+    /** Nova tentativa: o pai que estava reservado ja nao usa nenhuma revisao anterior da peca (nada a trocar). */
+    private static void reportAlreadyUpdated(Context ctx, Job job, Report rep, String id) {
+        String[] o;
+        try {
+            o = Core.split(Mx.mql(ctx, "print bus $1 select $2 $3 $4 $5 $6 $7 $8 dump $9", id, "physicalid", "type",
+                    "name", "revision", "attribute[PLMEntity.V_Name]", "current", "owner", Core.SEP), -1);
+        } catch (Exception e) {
+            o = new String[0]; // conjunto apagado: registra so com o id
+        }
+        boolean found = o.length >= 7;
+        rep.item("pai_ja_atualizado", true)
+                .target(found ? o[0] : id, found ? o[1] : null, found ? o[2] : id, found ? o[3] : null,
+                        found ? o[4] : null)
+                .state(found ? o[5] : null, found ? o[6] : null)
+                .change("nenhuma revisão anterior", job.objectRevision)
+                .message(found
+                        ? "O conjunto já não usa revisão anterior de " + job.objectName + " (atualizado por alguém "
+                                + "antes da nova tentativa, por exemplo no SOLIDWORKS): nada a trocar"
+                        : "Conjunto não encontrado (apagado?): nada a trocar").add();
+    }
+
+    private static final DateTimeFormatter MQL_DATE =DateTimeFormatter.ofPattern("M/d/yyyy h:mm:ss a", Locale.US);
 
     /**
      * Acao manual: {"nome": ...} -> a revisao LIBERADA mais recente entre as que se dizem a ultima (last.id == id).
@@ -316,7 +503,7 @@ public class ReplaceRevisionModule implements PluginModule {
         return true;
     }
 
-    private static LocalDateTime parseMqlDate(String text) {
+    static LocalDateTime parseMqlDate(String text) {
         try {
             return LocalDateTime.parse(text.trim(), MQL_DATE);
         } catch (RuntimeException e) {

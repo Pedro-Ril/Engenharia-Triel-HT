@@ -29,6 +29,8 @@ export type FiltroStatusExecucao3dx = StatusExecucao3dx | "barrada";
  * consulta: o plugin maturity-state achou estado divergente na busca/estrutura que o integrador lê.
  * salvamento: o plugin ief-checkin registrou um salvamento pelo conector CAD que terminou com erro no servidor.
  * descoberta / carga_antiga: item sem miniatura achado pela busca periódica ou pela carga antiga (miniaturas).
+ * reagendado: replace-revision voltando aos conjuntos que estavam reservados na hora da troca.
+ * vigia: replace-revision conferindo se algum conjunto atualizado ficou com o componente duplicado.
  */
 export type GatilhoExecucao3dx =
   | "liberacao"
@@ -38,7 +40,9 @@ export type GatilhoExecucao3dx =
   | "consulta"
   | "salvamento"
   | "descoberta"
-  | "carga_antiga";
+  | "carga_antiga"
+  | "reagendado"
+  | "vigia";
 
 export type NivelEvento3dx = "info" | "aviso" | "erro";
 
@@ -214,6 +218,8 @@ export interface FiltrosExecucoes3dx {
 /* O ambiente diz qual 3DSpace processa (só os nós daquele ambiente pegam o trabalho). */
 export type AcaoManual3dx = { ambiente: Ambiente3dx } & (
   | { plugin: "replace-revision"; acao: "reprocessar"; nome: string }
+  /* Confere os conjuntos atualizados pelo plugin nos últimos dias procurando componente duplicado (só leitura). */
+  | { plugin: "replace-revision"; acao: "vigia"; dias: number }
   | { plugin: "drawing-config-link"; acao: "reprocessar"; nome: string }
   | { plugin: "drawing-config-link"; acao: "varredura"; limite: number }
   /* Miniaturas: busca no período (datas AAAA-MM-DD) e manda os itens sem miniatura para o gerador. */

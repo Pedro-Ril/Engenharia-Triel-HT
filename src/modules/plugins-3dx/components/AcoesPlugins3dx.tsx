@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Image as ImageIcon, Inbox, Play, RefreshCw, ScanSearch, X } from "lucide-react";
+import { CopyCheck, Image as ImageIcon, Inbox, Play, RefreshCw, ScanSearch, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -70,6 +70,8 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
   const [pluginReprocessar, setPluginReprocessar] = useState("drawing-config-link");
   const [nome, setNome] = useState("");
   const [limite, setLimite] = useState("0");
+  const [ambienteVigia, setAmbienteVigia] = useState<Ambiente3dx>(ambientePadrao);
+  const [diasVigia, setDiasVigia] = useState("30");
   const [ambienteCarga, setAmbienteCarga] = useState<Ambiente3dx>(ambientePadrao);
   const [cargaDe, setCargaDe] = useState("");
   const [cargaAte, setCargaAte] = useState("");
@@ -89,6 +91,7 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
     setAmbienteAnterior(ambiente);
     setAmbienteReprocessar(ambientePadrao);
     setAmbienteVarredura(ambientePadrao);
+    setAmbienteVigia(ambientePadrao);
     setAmbienteCarga(ambientePadrao);
   }
 
@@ -252,6 +255,38 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
       </Card>
 
       <Card
+        title="Conjuntos com componente duplicado"
+        description="Confere os conjuntos que tiveram a revisão trocada pelo plugin no período e procura o componente trocado mais de uma vez na mesma posição (salvamento do SOLIDWORKS com a sessão aberta antes da troca). Só leitura; a vigia automática faz o mesmo a cada hora e avisa por e-mail as novas."
+      >
+        <div className={`${styles.formLinha} ${styles.formVarredura}`}>
+          <Field label="Ambiente">
+            <Dropdown
+              value={ambienteVigia}
+              options={OPCOES_AMBIENTE}
+              onValueChange={(valor) => setAmbienteVigia(valor as Ambiente3dx)}
+            />
+          </Field>
+          <Field label="Conjuntos atualizados nos últimos (dias)">
+            <NumberInput value={diasVigia} onChange={(e) => setDiasVigia(e.target.value)} min={1} max={400} step={1} />
+          </Field>
+          <Button
+            variant="secondary"
+            onClick={() =>
+              setConfirmar({
+                ambiente: ambienteVigia,
+                plugin: "replace-revision",
+                acao: "vigia",
+                dias: Math.min(400, Math.max(1, Math.trunc(Number(diasVigia) || 30))),
+              })
+            }
+          >
+            <CopyCheck size={15} />
+            Verificar
+          </Button>
+        </div>
+      </Card>
+
+      <Card
         allowOverflow /* o calendário do DateInput abre para fora do cartão */
         title="Miniaturas: carga antiga"
         description="Procura, dia a dia no período, os itens SOLIDWORKS (última revisão) sem miniatura e manda para o gerador. A busca periódica só olha o que mudou recentemente; use isto para o histórico, um mês por vez."
@@ -390,21 +425,25 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
         title={
           (confirmar?.acao === "varredura"
             ? "Iniciar varredura"
-            : confirmar?.acao === "carga_antiga"
-              ? "Carga antiga de miniaturas"
-              : confirmar?.acao === "gerar"
-                ? "Gerar miniatura"
-                : "Reprocessar item") + ` em ${rotuloAmbienteConfirmar}`
+            : confirmar?.acao === "vigia"
+              ? "Verificar componentes duplicados"
+              : confirmar?.acao === "carga_antiga"
+                ? "Carga antiga de miniaturas"
+                : confirmar?.acao === "gerar"
+                  ? "Gerar miniatura"
+                  : "Reprocessar item") + ` em ${rotuloAmbienteConfirmar}`
         }
         variant={emProducao ? "danger" : "warning"}
         message={
           confirmar?.acao === "varredura"
             ? `Varredura de ${confirmar.limite > 0 ? `até ${confirmar.limite}` : "todos os"} desenho(s) liberado(s) no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, cria os vínculos que faltarem.`
-            : confirmar?.acao === "carga_antiga"
-              ? `Procurar itens sem miniatura alterados de ${formatarDia(confirmar.de)} a ${formatarDia(confirmar.ate)} (até ${confirmar.maxItens}) no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, eles vão para a fila do gerador (depois dos itens novos).`
-              : confirmar?.acao === "gerar"
-                ? `Mandar a última revisão de ${confirmar.nome} para o gerador de miniaturas de ${rotuloAmbienteConfirmar.toLowerCase()}, mesmo que já tenha miniatura. Com a busca e o gerador em Ativo, a miniatura é refeita no 3DEXPERIENCE${emProducao ? " de produção" : ""}.`
-                : `Reprocessar ${confirmar && "nome" in confirmar ? confirmar.nome : ""} no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, o plugin altera o 3DEXPERIENCE${emProducao ? " de produção" : ""}.`
+            : confirmar?.acao === "vigia"
+              ? `Conferir os conjuntos atualizados pelo plugin nos últimos ${confirmar.dias} dia(s) no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. Só leitura: nada é alterado no 3DEXPERIENCE; o resultado aparece em Execuções.`
+              : confirmar?.acao === "carga_antiga"
+                ? `Procurar itens sem miniatura alterados de ${formatarDia(confirmar.de)} a ${formatarDia(confirmar.ate)} (até ${confirmar.maxItens}) no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, eles vão para a fila do gerador (depois dos itens novos).`
+                : confirmar?.acao === "gerar"
+                  ? `Mandar a última revisão de ${confirmar.nome} para o gerador de miniaturas de ${rotuloAmbienteConfirmar.toLowerCase()}, mesmo que já tenha miniatura. Com a busca e o gerador em Ativo, a miniatura é refeita no 3DEXPERIENCE${emProducao ? " de produção" : ""}.`
+                  : `Reprocessar ${confirmar && "nome" in confirmar ? confirmar.nome : ""} no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, o plugin altera o 3DEXPERIENCE${emProducao ? " de produção" : ""}.`
         }
         confirmLabel="Enviar"
         loading={enviando}
