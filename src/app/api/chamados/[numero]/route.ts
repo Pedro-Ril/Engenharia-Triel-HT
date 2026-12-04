@@ -8,6 +8,7 @@ import { verificarAcessoChamado } from "@/lib/chamados/autorizacao-chamados";
 import {
   atribuirAtendente,
   atualizarDataPrevistaConclusao,
+  atualizarPatrimonioChamado,
   atualizarPrioridade,
   atualizarPublico,
   atualizarUnidadeChamado,
@@ -172,6 +173,21 @@ async function handlePATCH(request: Request, context: RouteContext) {
       }
 
       await atualizarUnidadeChamado(chamado.id, unidade);
+    }
+
+    /* Nº de patrimônio: o atendente preenche/corrige (vale até fechado); vazio remove. Fica no histórico. */
+    if (parsedBody.patrimonio !== undefined) {
+      const patrimonio =
+        typeof parsedBody.patrimonio === "string" && !parsedBody.patrimonio.trim()
+          ? null
+          : optionalText(parsedBody.patrimonio, "nº de patrimônio", 50);
+
+      await atualizarPatrimonioChamado({
+        chamadoId: chamado.id,
+        patrimonio,
+        patrimonioAnterior: chamado.patrimonio,
+        autorNome: usuario?.nomeExibicao ?? "Atendente",
+      });
     }
 
     if (parsedBody.dataPrevistaConclusao !== undefined) {

@@ -214,6 +214,12 @@ export interface SetorAceiteChamados {
   id: string;
   nome: string;
   aceitaChamados: boolean;
+  /*
+   * Prazo próprio de fechamento automático, em horas (ver
+   * 0187_chamados_auto_resolucao_setor.sql): null = padrão geral,
+   * 0 = não fecha sozinho.
+   */
+  autoResolucaoHoras: number | null;
 }
 
 export async function listarSetoresComAceiteChamados(): Promise<SetorAceiteChamados[]> {
@@ -223,11 +229,13 @@ export async function listarSetoresComAceiteChamados(): Promise<SetorAceiteChama
     id: string;
     nome: string;
     aceita_chamados: boolean;
+    auto_resolucao_horas: number | null;
   }>(`
     SELECT
       CONVERT(VARCHAR(36), [id]) AS [id],
       [nome],
-      CAST([aceita_chamados] AS BIT) AS [aceita_chamados]
+      CAST([aceita_chamados] AS BIT) AS [aceita_chamados],
+      [auto_resolucao_horas]
     FROM dbo.portal_setores
     WHERE [ativo] = 1
     ORDER BY [nome];
@@ -237,7 +245,27 @@ export async function listarSetoresComAceiteChamados(): Promise<SetorAceiteChama
     id: row.id,
     nome: row.nome,
     aceitaChamados: row.aceita_chamados,
+    autoResolucaoHoras: row.auto_resolucao_horas,
   }));
+}
+
+export async function atualizarAutoResolucaoSetor(
+  setorId: string,
+  autoResolucaoHoras: number | null
+): Promise<boolean> {
+  const pool = await getSqlServerPool();
+  const request = pool.request();
+
+  request.input("setorId", sql.UniqueIdentifier, setorId);
+  request.input("horas", sql.Int, autoResolucaoHoras);
+
+  const result = await request.query(`
+    UPDATE dbo.portal_setores
+    SET [auto_resolucao_horas] = @horas
+    WHERE [id] = @setorId;
+  `);
+
+  return (result.rowsAffected[0] ?? 0) > 0;
 }
 
 export async function atualizarAceiteChamadosSetor(

@@ -9,16 +9,16 @@ import {
 import { notificarSolicitanteChamado } from "./notificacoes-email";
 
 /*
- * Checa a cada 1 hora se algum chamado está parado em
- * "aguardando_confirmacao" há mais dias do que o configurado em
- * Administração → Chamados (portal_chamados_config.dias_auto_resolucao,
- * NULL = recurso desligado) -- mesmo padrão de setInterval fixo +
- * intervalo configurável lido a cada tick de
- * src/lib/materias-primas/scheduler.ts. 1h é só a granularidade da
- * checagem (o prazo em si é em DIAS, configurado pelo admin), não
- * precisa ser configurável à parte.
+ * Checa a cada 10 minutos se algum chamado está parado em
+ * "aguardando_confirmacao" além do prazo configurado em
+ * Administração → Chamados: o prazo próprio do setor
+ * (portal_setores.auto_resolucao_horas, em horas; 0 = não fecha) ou,
+ * sem ele, o padrão geral em dias (portal_chamados_config.dias_auto_resolucao,
+ * NULL = desligado) -- ver listarChamadosParaAutoResolucao. Mesmo padrão
+ * de setInterval fixo de src/lib/materias-primas/scheduler.ts. 10 min é só
+ * a granularidade da checagem; com prazo em horas, 1 h atrasaria demais.
  */
-const INTERVALO_VERIFICACAO_MS = 60 * 60 * 1000;
+const INTERVALO_VERIFICACAO_MS = 10 * 60 * 1000;
 
 let verificandoAgora = false;
 
@@ -36,14 +36,13 @@ async function verificarEResolverPendentes() {
 
   try {
     const config = await buscarConfigChamados();
-    if (!config.diasAutoResolucao) return;
 
     const origem = config.urlPublica ?? "";
     const chamados = await listarChamadosParaAutoResolucao(config.diasAutoResolucao);
 
-    for (const { id, numero } of chamados) {
+    for (const { id, numero, horasLimite } of chamados) {
       try {
-        const sucesso = await resolverAutomaticamente(id, config.diasAutoResolucao);
+        const sucesso = await resolverAutomaticamente(id, horasLimite);
         if (!sucesso) continue;
 
         const chamado = await buscarChamadoPorNumero(numero);

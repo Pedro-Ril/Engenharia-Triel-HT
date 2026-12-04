@@ -89,6 +89,10 @@ export interface OpcaoUnidadeFiltro {
 /* Só a fila de atendimento devolve esse campo extra — ver listarFilaAtendimento no servidor. */
 export interface ChamadoResumoFila extends ChamadoResumo {
   temInteracaoNova: boolean;
+  /* Colunas opcionais da fila (o atendente escolhe quais mostrar). */
+  patrimonio: string | null;
+  dataPrevistaConclusao: string | null;
+  solicitanteContato: string | null;
 }
 
 export interface Chamado extends ChamadoResumo {
@@ -128,6 +132,8 @@ export interface SetorAceiteChamados {
   id: string;
   nome: string;
   aceitaChamados: boolean;
+  /* Prazo próprio de fechamento automático, em horas: null = padrão geral, 0 = não fecha sozinho. */
+  autoResolucaoHoras: number | null;
 }
 
 export interface TotaisPorStatus {

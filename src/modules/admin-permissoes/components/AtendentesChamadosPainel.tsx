@@ -50,6 +50,7 @@ import type { FeedbackHandler } from "../types/toast.types";
 import styles from "./AdminPermissoes.module.css";
 import { ChamadosConfigPainel } from "./ChamadosConfigPainel";
 import { NotificacoesEmailChamadosPainel } from "./NotificacoesEmailChamadosPainel";
+import { PrazosFechamentoChamadosPainel } from "./PrazosFechamentoChamadosPainel";
 
 function novaCategoriaInicial() {
   return { setorId: "", nome: "", ordem: "0" };
@@ -344,6 +345,16 @@ export function AtendentesChamadosPainel({ onFeedback }: AtendentesChamadosPaine
           </Stack>
         )}
       </Card>
+
+      <PrazosFechamentoChamadosPainel
+        setores={setoresAceite.filter((setor) => setor.aceitaChamados)}
+        onSetorAtualizado={(setorId, horas) =>
+          setSetoresAceite((atual) =>
+            atual.map((item) => (item.id === setorId ? { ...item, autoResolucaoHoras: horas } : item))
+          )
+        }
+        onFeedback={onFeedback}
+      />
 
       <Card
         title="Categorias de chamados"

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { BarChart3, Headset, Home, LayoutGrid, List, PieChart as PieChartIcon } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -29,6 +29,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
 import { Input } from "@/components/ui/Input";
 import { Loader } from "@/components/ui/Loader";
+import { MultiSelect } from "@/components/ui/MultiSelect";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
@@ -52,6 +53,8 @@ import type {
   SetorChamado,
   StatusChamado,
 } from "../types/chamados.types";
+import { CORES_PRIORIDADE, CORES_STATUS, COR_TEXTO_GRAFICO } from "../utils/coresGraficos";
+import { formatarDataSimples } from "../utils/exportarChamado";
 import { PrioridadeBadge, PRIORIDADE_LABELS, StatusBadge, STATUS_LABELS } from "./ChamadoBadges";
 import styles from "./Chamados.module.css";
 import { ExportarChamadoAcoes } from "./ExportarChamadoAcoes";
@@ -67,20 +70,6 @@ interface FilaAtendimentoPageProps {
 const ITENS_POR_PAGINA_LISTA = 25;
 const LIMITE_BUSCA = 500;
 
-const CORES_STATUS: Record<string, string> = {
-  aberto: "#1d4ed8",
-  em_andamento: "#9a3412",
-  aguardando_confirmacao: "#b45309",
-  resolvido: "#166534",
-  fechado: "#4b5563",
-};
-
-const CORES_PRIORIDADE: Record<string, string> = {
-  baixa: "#4b5563",
-  media: "#1d4ed8",
-  alta: "#9a3412",
-  urgente: "#b71c1c",
-};
 
 function formatarData(valorIso: string): string {
   return new Date(valorIso).toLocaleString("pt-BR", {
@@ -107,6 +96,72 @@ const OPCOES_PRIORIDADE = [
     label: PRIORIDADE_LABELS[prioridade].label,
   })),
 ];
+
+/*
+ * Colunas da lista que o atendente escolhe mostrar (Nº, Título e Ações são
+ * fixas). A escolha fica no navegador (localStorage); as marcadas como
+ * `padrao` são as que já apareciam antes de a tabela ser configurável.
+ */
+interface ColunaFila {
+  chave: string;
+  rotulo: string;
+  padrao: boolean;
+  valor: (chamado: ChamadoResumoFila, nomeEmpresaPorCodigo: Map<string, string>) => ReactNode;
+}
+
+const COLUNAS_FILA: ColunaFila[] = [
+  { chave: "setor", rotulo: "Setor", padrao: true, valor: (c) => c.setorNome },
+  { chave: "categoria", rotulo: "Categoria", padrao: true, valor: (c) => c.categoriaNome ?? "—" },
+  { chave: "patrimonio", rotulo: "Patrimônio", padrao: false, valor: (c) => c.patrimonio ?? "—" },
+  {
+    chave: "empresa",
+    rotulo: "Empresa",
+    padrao: true,
+    /* O chamado guarda o código; a coluna mostra o nome cadastrado (sem cadastro, o código). */
+    valor: (c, nomes) => (c.empresa ? (nomes.get(c.empresa) ?? c.empresa) : "—"),
+  },
+  { chave: "unidade", rotulo: "Unidade", padrao: true, valor: (c) => c.unidade ?? "—" },
+  { chave: "solicitante", rotulo: "Solicitante", padrao: true, valor: (c) => c.solicitanteNome },
+  { chave: "contato", rotulo: "Contato", padrao: false, valor: (c) => c.solicitanteContato ?? "—" },
+  { chave: "departamento", rotulo: "Departamento", padrao: true, valor: (c) => c.solicitanteDepartamento ?? "—" },
+  { chave: "atendente", rotulo: "Atendente", padrao: true, valor: (c) => c.atendenteNome ?? "—" },
+  { chave: "status", rotulo: "Status", padrao: true, valor: (c) => <StatusBadge status={c.status} /> },
+  {
+    chave: "prioridade",
+    rotulo: "Prioridade",
+    padrao: true,
+    valor: (c) => <PrioridadeBadge prioridade={c.prioridade} />,
+  },
+  { chave: "abertoEm", rotulo: "Aberto em", padrao: false, valor: (c) => formatarData(c.criadoEm) },
+  {
+    chave: "previsao",
+    rotulo: "Previsão de conclusão",
+    padrao: false,
+    valor: (c) => (c.dataPrevistaConclusao ? formatarDataSimples(c.dataPrevistaConclusao) : "—"),
+  },
+  { chave: "atualizadoEm", rotulo: "Atualizado em", padrao: true, valor: (c) => formatarData(c.atualizadoEm) },
+];
+
+const CHAVE_COLUNAS_FILA = "chamados-fila-colunas";
+const COLUNAS_PADRAO = COLUNAS_FILA.filter((coluna) => coluna.padrao).map((coluna) => coluna.chave);
+
+function lerColunasSalvas(): string[] {
+  if (typeof window === "undefined") return COLUNAS_PADRAO;
+  try {
+    const salvo = JSON.parse(localStorage.getItem(CHAVE_COLUNAS_FILA) ?? "null") as unknown;
+    if (Array.isArray(salvo)) {
+      const validas = salvo.filter(
+        (chave): chave is string => typeof chave === "string" && COLUNAS_FILA.some((coluna) => coluna.chave === chave)
+      );
+      return validas;
+    }
+  } catch {
+    /* localStorage indisponível ou valor estragado: volta ao padrão. */
+  }
+  return COLUNAS_PADRAO;
+}
+
+const OPCOES_COLUNAS = COLUNAS_FILA.map((coluna) => ({ value: coluna.chave, label: coluna.rotulo }));
 
 const MODOS_VISUALIZACAO = [
   { value: "lista", label: "Lista", icon: List },
@@ -137,6 +192,18 @@ export function FilaAtendimentoPage({
   const [busca, setBusca] = useState("");
   const [paginaLista, setPaginaLista] = useState(1);
   const [ocultarFechados, setOcultarFechados] = useState(true);
+  /* A lista só aparece depois do 1º carregamento (no navegador), então ler o localStorage aqui não diverge do HTML do servidor. */
+  const [colunasVisiveis, setColunasVisiveis] = useState<string[]>(lerColunasSalvas);
+  const colunasDaTabela = COLUNAS_FILA.filter((coluna) => colunasVisiveis.includes(coluna.chave));
+
+  function alterarColunas(chaves: string[]) {
+    setColunasVisiveis(chaves);
+    try {
+      localStorage.setItem(CHAVE_COLUNAS_FILA, JSON.stringify(chaves));
+    } catch {
+      /* Sem localStorage: só não lembra a escolha na próxima vez. */
+    }
+  }
 
   const [itens, setItens] = useState<ChamadoResumoFila[]>([]);
   const [total, setTotal] = useState(0);
@@ -419,6 +486,20 @@ export function FilaAtendimentoPage({
           );
         })}
 
+        {!carregando && modo === "lista" && (
+          <div className={styles.filaSeletorColunas}>
+            <MultiSelect
+              aria-label="Colunas da tabela"
+              value={colunasVisiveis}
+              options={OPCOES_COLUNAS}
+              onValueChange={alterarColunas}
+              placeholder="Colunas: só Nº e título"
+              resumoMultiplos={(quantidade) => `Colunas (${quantidade})`}
+              buscavel={false}
+            />
+          </div>
+        )}
+
         {!carregando && (
           <span className={styles.modoVisualizacaoTotal}>
             {itensVisiveis.length === total
@@ -448,16 +529,9 @@ export function FilaAtendimentoPage({
                 <TableRow>
                   <TableHeaderCell>Nº</TableHeaderCell>
                   <TableHeaderCell>Título</TableHeaderCell>
-                  <TableHeaderCell>Setor</TableHeaderCell>
-                  <TableHeaderCell>Categoria</TableHeaderCell>
-                  <TableHeaderCell>Empresa</TableHeaderCell>
-                  <TableHeaderCell>Unidade</TableHeaderCell>
-                  <TableHeaderCell>Solicitante</TableHeaderCell>
-                  <TableHeaderCell>Departamento</TableHeaderCell>
-                  <TableHeaderCell>Atendente</TableHeaderCell>
-                  <TableHeaderCell>Status</TableHeaderCell>
-                  <TableHeaderCell>Prioridade</TableHeaderCell>
-                  <TableHeaderCell>Atualizado em</TableHeaderCell>
+                  {colunasDaTabela.map((coluna) => (
+                    <TableHeaderCell key={coluna.chave}>{coluna.rotulo}</TableHeaderCell>
+                  ))}
                   <TableHeaderCell align="center">Ações</TableHeaderCell>
                 </TableRow>
               </TableHead>
@@ -483,22 +557,9 @@ export function FilaAtendimentoPage({
                       )}
                     </TableCell>
                     <TableCell>{chamado.titulo}</TableCell>
-                    <TableCell>{chamado.setorNome}</TableCell>
-                    <TableCell>{chamado.categoriaNome ?? "—"}</TableCell>
-                    <TableCell>
-                      {chamado.empresa ? (nomeEmpresaPorCodigo.get(chamado.empresa) ?? chamado.empresa) : "—"}
-                    </TableCell>
-                    <TableCell>{chamado.unidade ?? "—"}</TableCell>
-                    <TableCell>{chamado.solicitanteNome}</TableCell>
-                    <TableCell>{chamado.solicitanteDepartamento ?? "—"}</TableCell>
-                    <TableCell>{chamado.atendenteNome ?? "—"}</TableCell>
-                    <TableCell>
-                      <StatusBadge status={chamado.status} />
-                    </TableCell>
-                    <TableCell>
-                      <PrioridadeBadge prioridade={chamado.prioridade} />
-                    </TableCell>
-                    <TableCell>{formatarData(chamado.atualizadoEm)}</TableCell>
+                    {colunasDaTabela.map((coluna) => (
+                      <TableCell key={coluna.chave}>{coluna.valor(chamado, nomeEmpresaPorCodigo)}</TableCell>
+                    ))}
                     <TableCell align="center">
                       <ExportarChamadoAcoes numero={chamado.numero} />
                     </TableCell>
@@ -527,14 +588,16 @@ export function FilaAtendimentoPage({
                     cx="50%"
                     cy="50%"
                     outerRadius={100}
-                    label
+                    stroke="var(--bg-surface)"
+                    strokeWidth={2}
+                    label={{ fill: COR_TEXTO_GRAFICO, fontSize: 13 }}
                   >
                     {dadosStatusGrafico.map((entry) => (
                       <Cell key={entry.status} fill={CORES_STATUS[entry.status]} />
                     ))}
                   </Pie>
                   <Tooltip {...TOOLTIP_GRAFICO_TEMA} />
-                  <Legend />
+                  <Legend formatter={(valor) => <span style={{ color: COR_TEXTO_GRAFICO }}>{valor}</span>} />
                 </PieChart>
               </ResponsiveContainer>
             </div>

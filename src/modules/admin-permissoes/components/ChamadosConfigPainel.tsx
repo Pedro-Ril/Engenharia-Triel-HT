@@ -93,9 +93,9 @@ export function ChamadosConfigPainel({ onFeedback }: ChamadosConfigPainelProps) 
         </Field>
 
         <Field
-          label="Fechar automaticamente após quantos dias (aguardando confirmação)"
+          label="Fechar automaticamente após quantos dias (padrão geral)"
           htmlFor="chamadosDiasAutoResolucao"
-          hint="Um chamado marcado como resolvido pelo atendente que fica esperando confirmação do solicitante por mais que esse prazo vira 'resolvido' sozinho. Deixe em branco para desligar -- nesse caso o chamado espera indefinidamente."
+          hint="Um chamado marcado como resolvido pelo atendente que fica esperando confirmação do solicitante por mais que esse prazo vira 'resolvido' sozinho. Vale para os setores sem prazo próprio (card 'Fechamento automático por setor', que aceita horas). Deixe em branco para desligar o padrão."
         >
           <NumberInput
             id="chamadosDiasAutoResolucao"

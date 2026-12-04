@@ -844,6 +844,10 @@ export interface ChamadoResumoFila extends ChamadoResumo {
    * continuam devolvendo só ChamadoResumo, sem esse campo.
    */
   temInteracaoNova: boolean;
+  /* Colunas opcionais da fila (o atendente escolhe quais mostrar). */
+  patrimonio: string | null;
+  dataPrevistaConclusao: string | null;
+  solicitanteContato: string | null;
 }
 
 interface ChamadoFilaRow extends ChamadoRow {
@@ -1107,6 +1111,56 @@ export async function atualizarUnidadeChamado(
   `);
 
   return (result.rowsAffected[0] ?? 0) > 0;
+}
+
+/*
+ * Nº de patrimônio preenchido/corrigido pelo atendente. A troca fica no
+ * histórico do chamado (mensagem de sistema na mesma transação), com o
+ * valor anterior, para dar para rastrear quem mudou o quê.
+ */
+export async function atualizarPatrimonioChamado(params: {
+  chamadoId: string;
+  patrimonio: string | null;
+  patrimonioAnterior: string | null;
+  autorNome: string;
+}): Promise<boolean> {
+  if ((params.patrimonio ?? null) === (params.patrimonioAnterior ?? null)) {
+    return true;
+  }
+
+  const pool = await getSqlServerPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+
+  try {
+    const request = new sql.Request(transaction);
+    request.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
+    request.input("patrimonio", sql.NVarChar(50), params.patrimonio);
+
+    const result = await request.query(`
+      UPDATE dbo.portal_chamados
+      SET [patrimonio] = @patrimonio, [atualizado_em] = SYSDATETIME()
+      WHERE [id] = @chamadoId;
+    `);
+
+    const sucesso = (result.rowsAffected[0] ?? 0) > 0;
+
+    if (sucesso) {
+      const texto = !params.patrimonioAnterior
+        ? `${params.autorNome} informou o nº de patrimônio ${params.patrimonio}.`
+        : !params.patrimonio
+          ? `${params.autorNome} removeu o nº de patrimônio (era ${params.patrimonioAnterior}).`
+          : `${params.autorNome} alterou o nº de patrimônio de ${params.patrimonioAnterior} para ${params.patrimonio}.`;
+
+      await registrarMensagemSistema(transaction, params.chamadoId, texto);
+    }
+
+    await transaction.commit();
+    return sucesso;
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
 }
 
 export async function atualizarPublico(chamadoId: string, publico: boolean): Promise<boolean> {
@@ -1393,32 +1447,48 @@ export async function confirmarResolucao(
 }
 
 /* Chamados parados em "aguardando_confirmacao" há mais de diasLimite dias -- usado pelo agendador de auto-resolução (ver src/lib/chamados/scheduler.ts). */
+/*
+ * Prazo efetivo de cada chamado = o do setor (portal_setores.auto_resolucao_horas,
+ * em horas) ou, sem prazo próprio, o padrão geral em dias. Setor com 0 não
+ * fecha sozinho; sem prazo próprio e sem padrão geral, também não.
+ */
 export async function listarChamadosParaAutoResolucao(
-  diasLimite: number
-): Promise<{ id: string; numero: number }[]> {
+  diasPadrao: number | null
+): Promise<{ id: string; numero: number; horasLimite: number }[]> {
   const pool = await getSqlServerPool();
 
   const result = await pool
     .request()
-    .input("diasLimite", sql.Int, diasLimite)
-    .query<{ id: string; numero: number }>(`
-      SELECT CONVERT(VARCHAR(36), [id]) AS [id], [numero]
-      FROM dbo.portal_chamados
-      WHERE [status] = 'aguardando_confirmacao'
-        AND [aguardando_confirmacao_em] IS NOT NULL
-        AND [aguardando_confirmacao_em] <= DATEADD(DAY, -@diasLimite, SYSDATETIME());
+    .input("horasPadrao", sql.Int, diasPadrao ? diasPadrao * 24 : null)
+    .query<{ id: string; numero: number; horas_limite: number }>(`
+      SELECT
+        CONVERT(VARCHAR(36), c.[id]) AS [id],
+        c.[numero],
+        prazo.[horas] AS [horas_limite]
+      FROM dbo.portal_chamados AS c
+      INNER JOIN dbo.portal_setores AS s ON s.[id] = c.[setor_id]
+      CROSS APPLY (SELECT COALESCE(s.[auto_resolucao_horas], @horasPadrao) AS [horas]) AS prazo
+      WHERE c.[status] = 'aguardando_confirmacao'
+        AND c.[aguardando_confirmacao_em] IS NOT NULL
+        AND prazo.[horas] > 0
+        AND c.[aguardando_confirmacao_em] <= DATEADD(HOUR, -prazo.[horas], SYSDATETIME());
     `);
 
-  return result.recordset;
+  return result.recordset.map((row) => ({ id: row.id, numero: row.numero, horasLimite: row.horas_limite }));
+}
+
+/* "8 hora(s)" / "5 dia(s)" -- prazo redondo em dias aparece em dias. */
+export function descreverPrazoAutoResolucao(horas: number): string {
+  return horas % 24 === 0 ? `${horas / 24} dia(s)` : `${horas} hora(s)`;
 }
 
 /* Mesma transição de confirmarResolucao, disparada pelo agendador em vez de um clique do solicitante -- sem autor humano. */
-export async function resolverAutomaticamente(chamadoId: string, diasLimite: number): Promise<boolean> {
+export async function resolverAutomaticamente(chamadoId: string, horasLimite: number): Promise<boolean> {
   return transicionarStatus({
     chamadoId,
     statusPermitidos: ["aguardando_confirmacao"],
     novoStatus: "resolvido",
-    mensagemSistema: `Chamado resolvido automaticamente após ${diasLimite} dia(s) sem retorno do solicitante.`,
+    mensagemSistema: `Chamado resolvido automaticamente após ${descreverPrazoAutoResolucao(horasLimite)} sem retorno do solicitante.`,
   });
 }
 

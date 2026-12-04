@@ -23,6 +23,7 @@ import { Dropdown } from "@/components/ui/Dropdown";
 import { Field } from "@/components/ui/Field";
 import { FileUpload } from "@/components/ui/FileUpload";
 import { FormGrid } from "@/components/ui/FormGrid";
+import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -97,7 +98,56 @@ function comNomeNasImagens(html: string, nomeConfirmado: string | null): string 
   );
 }
 
-const OPCOES_PRIORIDADE = (Object.keys(PRIORIDADE_LABELS) as PrioridadeChamado[]).map(
+/*
+ * Nº de patrimônio editável pelo atendente: grava ao sair do campo ou no
+ * Enter, só se mudou (cada troca vira uma linha no histórico do chamado).
+ */
+function CampoPatrimonio({
+  valorSalvo,
+  disabled,
+  onSalvar,
+}: {
+  valorSalvo: string | null;
+  disabled: boolean;
+  onSalvar: (valor: string) => void;
+}) {
+  const [valor, setValor] = useState(valorSalvo ?? "");
+
+  function salvarSeMudou() {
+    const digitado = valor.trim();
+    if (digitado === (valorSalvo ?? "")) return;
+    onSalvar(digitado);
+  }
+
+  return (
+    <Field
+      label="Nº de patrimônio"
+      htmlFor="chamado-patrimonio"
+      hint="a etiqueta do equipamento — preencha ou corrija; a alteração fica no histórico"
+    >
+      <Input
+        id="chamado-patrimonio"
+        value={valor}
+        maxLength={50}
+        placeholder="Não informado"
+        disabled={disabled}
+        onChange={(event) => setValor(event.target.value)}
+        onBlur={salvarSeMudou}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            salvarSeMudou();
+          }
+          if (event.key === "Escape") {
+            setValor(valorSalvo ?? "");
+          }
+        }}
+      />
+    </Field>
+  );
+}
+
+const OPCOES_PRIORIDADE =(Object.keys(PRIORIDADE_LABELS) as PrioridadeChamado[]).map(
   (prioridade) => ({ value: prioridade, label: PRIORIDADE_LABELS[prioridade].label })
 );
 
@@ -227,7 +277,13 @@ export function ChamadoDetalhePage({
   }
 
   async function handleAtualizar(
-    campo: "prioridade" | "atendenteUsuarioId" | "publico" | "dataPrevistaConclusao" | "unidadeId",
+    campo:
+      | "prioridade"
+      | "atendenteUsuarioId"
+      | "publico"
+      | "dataPrevistaConclusao"
+      | "unidadeId"
+      | "patrimonio",
     valor: string | boolean
   ) {
     setErro(null);
@@ -243,7 +299,9 @@ export function ChamadoDetalhePage({
               ? { dataPrevistaConclusao: (valor as string) || null }
               : campo === "unidadeId"
                 ? { unidadeId: valor as string }
-                : { publico: valor as boolean };
+                : campo === "patrimonio"
+                  ? { patrimonio: (valor as string) || null }
+                  : { publico: valor as boolean };
 
       const resultado = await atualizarChamado(chamado.numero, dados);
 
@@ -537,6 +595,16 @@ export function ChamadoDetalhePage({
                   />
                 </Field>
               )}
+            </FormGrid>
+
+            <FormGrid columns={2}>
+              {/* key: volta ao valor salvo quando o chamado recarrega (ex: outra pessoa alterou). */}
+              <CampoPatrimonio
+                key={chamado.patrimonio ?? ""}
+                valorSalvo={chamado.patrimonio}
+                disabled={salvandoControle}
+                onSalvar={(valor) => handleAtualizar("patrimonio", valor)}
+              />
             </FormGrid>
 
             <Checkbox

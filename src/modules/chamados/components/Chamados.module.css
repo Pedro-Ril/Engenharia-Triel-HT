@@ -414,6 +414,23 @@
   color: var(--primary);
 }
 
+/* Seletor de colunas da lista, ao lado dos botões Lista/Gráfico/Kanban. */
+.filaSeletorColunas {
+  width: 220px;
+  margin-left: 8px;
+}
+
+@media (max-width: 640px) {
+  .modoVisualizacao {
+    flex-wrap: wrap;
+  }
+
+  .filaSeletorColunas {
+    width: 100%;
+    margin-left: 0;
+  }
+}
+
 .modoVisualizacaoTotal {
   margin-left: auto;
   color: var(--text-faint);

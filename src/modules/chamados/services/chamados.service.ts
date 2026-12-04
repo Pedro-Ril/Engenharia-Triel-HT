@@ -130,6 +130,7 @@ export async function atualizarChamado(
     publico?: boolean;
     dataPrevistaConclusao?: string | null;
     unidadeId?: string;
+    patrimonio?: string | null;
   }
 ): Promise<ApiEnvelope<Chamado>> {
   const response = await fetch(`/api/chamados/${numero}`, {
@@ -338,6 +339,19 @@ export async function atualizarAceiteChamadosSetor(
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ aceitaChamados }),
+  });
+  return parseResponse(response);
+}
+
+/* null = volta ao padrão geral; 0 = o setor não fecha sozinho; > 0 = horas. */
+export async function atualizarAutoResolucaoSetor(
+  setorId: string,
+  autoResolucaoHoras: number | null
+): Promise<ApiEnvelope<null>> {
+  const response = await fetch(`/api/admin/chamados/setores/${setorId}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ autoResolucaoHoras }),
   });
   return parseResponse(response);
 }

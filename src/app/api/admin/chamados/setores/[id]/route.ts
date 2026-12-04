@@ -2,12 +2,14 @@ import { NextResponse } from "next/server";
 
 import { requireAdminApi } from "@/lib/auth/autorizacao";
 import { ValidationError } from "@/lib/auth/errors";
-import { isObject, optionalBoolean } from "@/lib/auth/validation";
-import { atualizarAceiteChamadosSetor } from "@/lib/chamados/atendentes";
+import { isObject, optionalBoolean, optionalInteger } from "@/lib/auth/validation";
+import { atualizarAceiteChamadosSetor, atualizarAutoResolucaoSetor } from "@/lib/chamados/atendentes";
 import { comMetricasApi } from "@/lib/monitoramento/metricas";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+const HORAS_MAXIMAS_AUTO_RESOLUCAO = 365 * 24;
 
 const uniqueIdentifierPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -35,9 +37,32 @@ async function handlePATCH(request: Request, context: RouteContext) {
       throw new ValidationError("O corpo da requisição deve ser um objeto JSON.");
     }
 
-    const aceitaChamados = optionalBoolean(parsedBody.aceitaChamados, "aceitaChamados", false);
+    const temAceite = parsedBody.aceitaChamados !== undefined;
+    const temPrazo = Object.prototype.hasOwnProperty.call(parsedBody, "autoResolucaoHoras");
 
-    const atualizado = await atualizarAceiteChamadosSetor(id, aceitaChamados);
+    if (!temAceite && !temPrazo) {
+      throw new ValidationError("Nada para atualizar.");
+    }
+
+    /* Prazo de fechamento automático: null = padrão geral, 0 = não fecha sozinho, > 0 = horas (até 1 ano). */
+    let autoResolucaoHoras: number | null = null;
+    if (temPrazo && parsedBody.autoResolucaoHoras !== null) {
+      autoResolucaoHoras = optionalInteger(parsedBody.autoResolucaoHoras, "prazo de fechamento automático", 0);
+      if (autoResolucaoHoras < 0 || autoResolucaoHoras > HORAS_MAXIMAS_AUTO_RESOLUCAO) {
+        throw new ValidationError("O prazo de fechamento automático deve ficar entre 1 hora e 365 dias.");
+      }
+    }
+
+    let atualizado = true;
+
+    if (temAceite) {
+      const aceitaChamados = optionalBoolean(parsedBody.aceitaChamados, "aceitaChamados", false);
+      atualizado = await atualizarAceiteChamadosSetor(id, aceitaChamados);
+    }
+
+    if (atualizado && temPrazo) {
+      atualizado = await atualizarAutoResolucaoSetor(id, autoResolucaoHoras);
+    }
 
     if (!atualizado) {
       return NextResponse.json(
