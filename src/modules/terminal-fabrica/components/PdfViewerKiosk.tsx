@@ -52,6 +52,8 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = `/pdfjs/pdf.worker.min.js?v=${pdfjsLib.
 interface PdfViewerKioskProps {
   data: ArrayBuffer;
   itemCodigo?: string;
+  /* O que vem antes do nome na barra ("Desenho — 189041"); outras telas trocam (ex.: "Ordem de fabricação"). */
+  rotulo?: string;
   /* Resolvido no servidor (ver src/app/terminal-fabrica/page.tsx) — sem a
      permissão o botão não existe, nem a rota de registro aceita. */
   podeImprimir?: boolean;
@@ -159,6 +161,7 @@ function escalaDeSaida(largura: number, altura: number) {
 export function PdfViewerKiosk({
   data,
   itemCodigo,
+  rotulo = "Desenho",
   podeImprimir = false,
   onFechar,
 }: PdfViewerKioskProps) {
@@ -565,7 +568,7 @@ export function PdfViewerKiosk({
     <div className={styles.overlay}>
       <div className={styles.overlayBarra}>
         <span className={styles.overlayTitulo}>
-          <span className={styles.textoLargo}>Desenho — </span>
+          {rotulo && <span className={styles.textoLargo}>{rotulo} — </span>}
           {itemCodigo}
         </span>
 

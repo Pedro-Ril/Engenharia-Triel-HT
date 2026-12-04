@@ -1,0 +1,82 @@
+.linhaBusca {
+  display: flex;
+  align-items: flex-end;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.campoNumero {
+  width: min(260px, 100%);
+}
+
+/* ------------------------------------------------------------------ resultados */
+
+.resumo {
+  margin: 0;
+  color: var(--text-soft);
+  font-size: 0.92rem;
+}
+
+.lista {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--bg-surface);
+}
+
+.itemIcone {
+  flex-shrink: 0;
+  color: var(--tag-emerald-dot);
+}
+
+.itemTexto {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.itemNome {
+  color: var(--text);
+  font-size: 0.92rem;
+  overflow-wrap: anywhere;
+}
+
+.itemDetalhe {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.itemBotao {
+  flex-shrink: 0;
+}
+
+/* Celular: busca e botão ocupam a linha toda; o botão do arquivo desce para baixo do nome. */
+@media (max-width: 720px) {
+  .campoNumero,
+  .botaoBusca {
+    width: 100%;
+  }
+
+  .item {
+    flex-wrap: wrap;
+  }
+
+  .itemBotao {
+    width: 100%;
+  }
+}

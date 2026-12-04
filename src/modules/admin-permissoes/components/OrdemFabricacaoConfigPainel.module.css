@@ -1,0 +1,15 @@
+/* O caminho completo fica no title (passar o mouse). */
+.pasta {
+  display: block;
+  max-width: 460px;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acoes {
+  display: inline-flex;
+  gap: 6px;
+}

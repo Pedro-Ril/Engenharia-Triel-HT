@@ -3,6 +3,7 @@
 import { useState } from "react";
 import {
   Boxes,
+  ClipboardList,
   Database,
   FileSearch,
   FileSpreadsheet,
@@ -36,6 +37,7 @@ import { IntegraLantekConfigPainel } from "./IntegraLantekConfigPainel";
 import { IntegraTubestConfigPainel } from "./IntegraTubestConfigPainel";
 import { ManutencaoPainel } from "./ManutencaoPainel";
 import { MateriaPrimaConfigPainel } from "./MateriaPrimaConfigPainel";
+import { OrdemFabricacaoConfigPainel } from "./OrdemFabricacaoConfigPainel";
 import { TransferenciaConfigPainel } from "./TransferenciaConfigPainel";
 
 interface ConfiguracoesPainelProps {
@@ -63,6 +65,7 @@ type AbaConfiguracao =
   | "derivados"
   | "versatil"
   | "transferencia"
+  | "ordem-fabricacao"
   | "manutencao";
 
 const ABAS: { valor: AbaConfiguracao; label: string; icon: typeof KeyRound }[] = [
@@ -78,6 +81,7 @@ const ABAS: { valor: AbaConfiguracao; label: string; icon: typeof KeyRound }[] =
   { valor: "derivados", label: "Arquivos Derivados", icon: FileSearch },
   { valor: "versatil", label: "Engenharia Versátil", icon: FolderTree },
   { valor: "transferencia", label: "Transferência de Arquivos", icon: Send },
+  { valor: "ordem-fabricacao", label: "Ordem de Fabricação", icon: ClipboardList },
 ];
 
 export function ConfiguracoesPainel({
@@ -153,6 +157,8 @@ export function ConfiguracoesPainel({
         {aba === "versatil" && <EngenhariaVersatilConfigPainel onFeedback={onFeedback} />}
 
         {aba === "transferencia" && <TransferenciaConfigPainel onFeedback={onFeedback} />}
+
+        {aba === "ordem-fabricacao" && <OrdemFabricacaoConfigPainel onFeedback={onFeedback} />}
 
         {aba === "manutencao" && <ManutencaoPainel onFeedback={onFeedback} />}
       </div>

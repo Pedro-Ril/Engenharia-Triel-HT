@@ -9,6 +9,7 @@ import type {
   TemplateVersao,
   VinculoTemplate,
 } from "@/modules/desenho-aprovacao/types/template.types";
+import type { TipoProdutoOfAdmin } from "@/modules/consulta-ordem-fabricacao/types/ordemFabricacao.types";
 import type { WikiArtigo, WikiTopico } from "@/modules/wiki/types/wiki.types";
 
 import type {
@@ -1055,6 +1056,45 @@ export async function salvarConfigConferenciaDerivados(dados: {
     body: JSON.stringify(dados),
   });
   return parseResponse<ConfigConferenciaDerivados>(response);
+}
+
+/* ---- Consulta Ordem de Fabricação: tipos de produto (pasta de cada um) */
+
+export async function listarTiposOrdemFabricacao(): Promise<TipoProdutoOfAdmin[] | null> {
+  const response = await fetch("/api/admin/consulta-ordem-fabricacao/tipos", { cache: "no-store" });
+  const body = await parseResponse<TipoProdutoOfAdmin[]>(response);
+  return body.ok ? (body.data ?? []) : null;
+}
+
+export async function criarTipoOrdemFabricacao(dados: {
+  nome: string;
+  pasta: string;
+}): Promise<ApiEnvelope<TipoProdutoOfAdmin>> {
+  const response = await fetch("/api/admin/consulta-ordem-fabricacao/tipos", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dados),
+  });
+  return parseResponse<TipoProdutoOfAdmin>(response);
+}
+
+export async function salvarTipoOrdemFabricacao(
+  id: string,
+  dados: { nome: string; pasta: string; ativo: boolean }
+): Promise<ApiEnvelope<TipoProdutoOfAdmin>> {
+  const response = await fetch(`/api/admin/consulta-ordem-fabricacao/tipos/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dados),
+  });
+  return parseResponse<TipoProdutoOfAdmin>(response);
+}
+
+export async function excluirTipoOrdemFabricacao(id: string): Promise<ApiEnvelope<never>> {
+  const response = await fetch(`/api/admin/consulta-ordem-fabricacao/tipos/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  return parseResponse<never>(response);
 }
 
 export async function buscarConfiguracaoSmtp(): Promise<ConfiguracaoSmtp | null> {
