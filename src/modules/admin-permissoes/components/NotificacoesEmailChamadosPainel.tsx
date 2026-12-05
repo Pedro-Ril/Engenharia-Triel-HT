@@ -32,11 +32,14 @@ const EVENTO_LABELS: Record<EventoNotificacaoChamado, string> = {
   aceito: "Aceito",
   nova_resposta: "Nova resposta (pro solicitante/cópia)",
   resolvido_pendente: "Resolvido (aguardando confirmação)",
+  resolvido_automatico: "Resolvido automaticamente",
   reaberto: "Reaberto",
   fechado: "Fechado",
   nova_mensagem_solicitante: "Nova mensagem (pro atendente)",
   adicionado_copia: "Adicionado em cópia",
   aberto_atendente: "Aberto (pros atendentes do setor)",
+  solicitante_atribuido: "Solicitante trocado (pessoa nova)",
+  solicitante_removido: "Solicitante trocado (pessoa anterior)",
 };
 
 const OPCOES_EVENTO = [

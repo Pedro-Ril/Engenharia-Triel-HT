@@ -30,7 +30,10 @@ export type EventoNotificacaoChamado =
   /* Endereçado a UMA pessoa específica, no momento em que ela é colocada em cópia (na abertura ou depois). Ver notificarPessoaAdicionadaEmCopia. */
   | "adicionado_copia"
   /* Endereçado aos ATENDENTES do setor, na abertura do chamado. Ver notificarAtendentesDoSetor. */
-  | "aberto_atendente";
+  | "aberto_atendente"
+  /* Troca/vínculo do solicitante: à pessoa que passou a ter o chamado e à que deixou de ter. Ver notificarTrocaSolicitante. */
+  | "solicitante_atribuido"
+  | "solicitante_removido";
 
 export interface NotificacaoEmailChamado {
   id: string;
@@ -166,7 +169,7 @@ interface ConteudoEmail {
 /* Só os eventos endereçados ao solicitante -- "nova_mensagem_solicitante" (ao atendente do chamado), "adicionado_copia" (a uma pessoa específica) e "aberto_atendente" (aos atendentes do setor) têm sua própria montagem de conteúdo. */
 type EventoParaSolicitante = Exclude<
   EventoNotificacaoChamado,
-  "nova_mensagem_solicitante" | "adicionado_copia" | "aberto_atendente"
+  "nova_mensagem_solicitante" | "adicionado_copia" | "aberto_atendente" | "solicitante_atribuido" | "solicitante_removido"
 >;
 
 function montarConteudo(
@@ -546,6 +549,97 @@ export async function notificarPessoaAdicionadaEmCopia(
     corpoTexto,
     origem,
   });
+}
+
+export interface NotificarTrocaSolicitanteParams {
+  chamado: Pick<ChamadoParaNotificar, "numero" | "titulo">;
+  anterior: {
+    usuarioId: string | null;
+    nome: string;
+    /* solicitante_contato de antes da troca (pode ser telefone ou vazio). */
+    contato: string | null;
+  };
+  novo: { id: string; nome: string; email: string | null };
+  /* Quem fez a troca -- não recebe aviso de algo que ele mesmo fez. */
+  autorUsuarioId: string | null;
+  autorNome: string;
+  origem: string;
+}
+
+/*
+ * Troca do solicitante (chamado aberto em nome da pessoa errada) ou vínculo
+ * de um chamado aberto sem login a um usuário. Na abertura a pessoa recebeu
+ * e-mail; numa correção, as duas pontas precisam saber:
+ *   - quem passou a ter o chamado recebe "registrado no seu nome" (com o
+ *     link -- a partir daqui ela recebe todas as atualizações);
+ *   - quem deixou de ter (só na troca entre usuários) recebe "não está mais
+ *     no seu nome", sem link: ela já não tem acesso ao chamado.
+ * No vínculo de chamado sem login, o contato anônimo NÃO é avisado: em
+ * geral é a mesma pessoa, que abriu sem entrar com o login -- um "não está
+ * mais no seu nome" seria só confusão.
+ */
+export async function notificarTrocaSolicitante(params: NotificarTrocaSolicitanteParams): Promise<void> {
+  const { chamado, anterior, novo, autorUsuarioId, autorNome, origem } = params;
+  const referencia = `#${chamado.numero} — ${chamado.titulo}`;
+  const nomeAutor = escaparHtml(autorNome);
+  const semLogin = !anterior.usuarioId;
+
+  const emailNovo = novo.email?.trim() ?? "";
+  if (novo.id !== autorUsuarioId && EMAIL_REGEX.test(emailNovo)) {
+    const link = `${origem}/chamados/${chamado.numero}`;
+    const contexto = semLogin
+      ? `Ele tinha sido aberto sem login, como "${anterior.nome}", e agora está vinculado ao seu usuário.`
+      : `Ele estava no nome de ${anterior.nome} por engano.`;
+
+    await enviarNotificacaoUnica({
+      chamadoNumero: chamado.numero,
+      chamadoTitulo: chamado.titulo,
+      evento: "solicitante_atribuido",
+      destinatarioEmail: emailNovo,
+      destinatarioNome: novo.nome,
+      assunto: `Chamado #${chamado.numero} registrado no seu nome — Portal Triel-HT`,
+      corpoHtml: `
+        <p style="margin: 0 0 18px; font-size: 16px;">Olá, <strong>${escaparHtml(novo.nome)}</strong>!</p>
+        <p style="margin: 0 0 18px;">
+          <strong>${nomeAutor}</strong> registrou o chamado <strong>${escaparHtml(referencia)}</strong> no seu nome.
+          ${escaparHtml(contexto)}
+        </p>
+        ${montarBotaoEmailHtml("Ver chamado", link)}
+        ${montarLinkEmailHtml(link)}
+        <p style="margin: 0; font-size: 13px; color: #6b7280;">
+          Ele aparece em "Meus chamados" e você será notificado por e-mail a cada atualização.
+        </p>
+      `,
+      corpoTexto: `Olá, ${novo.nome}!\n\n${autorNome} registrou o chamado ${referencia} no seu nome. ${contexto}\n\n${link}\n\nEle aparece em "Meus chamados" e você será notificado por e-mail a cada atualização.`,
+      origem,
+    });
+  }
+
+  const emailAnterior = anterior.contato?.trim() ?? "";
+  const mesmaPessoa = emailAnterior.toLowerCase() === emailNovo.toLowerCase();
+  if (!semLogin && anterior.usuarioId !== autorUsuarioId && !mesmaPessoa && EMAIL_REGEX.test(emailAnterior)) {
+    await enviarNotificacaoUnica({
+      chamadoNumero: chamado.numero,
+      chamadoTitulo: chamado.titulo,
+      evento: "solicitante_removido",
+      destinatarioEmail: emailAnterior,
+      destinatarioNome: anterior.nome,
+      assunto: `Chamado #${chamado.numero} não está mais no seu nome — Portal Triel-HT`,
+      corpoHtml: `
+        <p style="margin: 0 0 18px; font-size: 16px;">Olá, <strong>${escaparHtml(anterior.nome)}</strong>!</p>
+        <p style="margin: 0 0 18px;">
+          O chamado <strong>${escaparHtml(referencia)}</strong> tinha sido aberto no seu nome por engano.
+          <strong>${nomeAutor}</strong> corrigiu e ele agora está no nome de <strong>${escaparHtml(novo.nome)}</strong>.
+        </p>
+        <p style="margin: 0; font-size: 13px; color: #6b7280;">
+          Você não vai mais receber as atualizações deste chamado. Se o chamado era mesmo seu, fale com
+          ${nomeAutor}.
+        </p>
+      `,
+      corpoTexto: `Olá, ${anterior.nome}!\n\nO chamado ${referencia} tinha sido aberto no seu nome por engano. ${autorNome} corrigiu e ele agora está no nome de ${novo.nome}.\n\nVocê não vai mais receber as atualizações deste chamado. Se o chamado era mesmo seu, fale com ${autorNome}.`,
+      origem,
+    });
+  }
 }
 
 export interface NotificarAtendenteParams {

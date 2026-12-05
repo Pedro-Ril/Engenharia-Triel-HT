@@ -230,13 +230,14 @@ export function TrocarSolicitanteModal({
             {semLogin ? (
               <>
                 O chamado passa a aparecer em &quot;Meus chamados&quot; de {selecionado.nomeExibicao}, e
-                empresa, departamento, contato e unidade passam a ser os do cadastro desse usuário.
+                empresa, departamento, contato e unidade passam a ser os do cadastro desse usuário.{" "}
+                {selecionado.nomeExibicao} recebe um e-mail avisando.
               </>
             ) : (
               <>
                 O chamado sai de &quot;Meus chamados&quot; de {solicitanteAtualNome} e passa para os de{" "}
                 {selecionado.nomeExibicao}. Empresa, departamento, contato e unidade passam a ser os da
-                pessoa nova.
+                pessoa nova. As duas recebem um e-mail avisando da correção.
               </>
             )}{" "}
             Fica registrado no histórico.

@@ -550,7 +550,7 @@ export function ChamadoDetalhePage({
       </Card>
 
       {chamado.ehAtendente && (
-        <Card title="Atribuição e prioridade" allowOverflow>
+        <Card title="Dados do chamado" allowOverflow>
           <Stack gap={16}>
             <FormGrid columns={2}>
               <Field label="Prioridade">

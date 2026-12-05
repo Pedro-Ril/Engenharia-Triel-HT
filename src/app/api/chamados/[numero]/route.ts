@@ -5,6 +5,8 @@ import { ValidationError } from "@/lib/auth/errors";
 import { extrairIpOrigem } from "@/lib/auth/login-historico";
 import { isObject, optionalText, requiredText } from "@/lib/auth/validation";
 import { verificarAcessoChamado } from "@/lib/chamados/autorizacao-chamados";
+import { origemPublicaEfetivaChamados } from "@/lib/chamados/chamados-config";
+import { notificarTrocaSolicitante } from "@/lib/chamados/notificacoes-email";
 import {
   atribuirAtendente,
   atualizarDataPrevistaConclusao,
@@ -231,7 +233,7 @@ async function handlePATCH(request: Request, context: RouteContext) {
                 unidadeEscolhida
               );
 
-        await trocarSolicitanteChamado({
+        const trocou = await trocarSolicitanteChamado({
           chamadoId: chamado.id,
           solicitanteAnteriorNome: chamado.solicitanteNome,
           anteriorSemLogin: !chamado.solicitanteUsuarioId,
@@ -239,6 +241,22 @@ async function handlePATCH(request: Request, context: RouteContext) {
           unidade,
           autorNome: usuario?.nomeExibicao ?? "Atendente",
         });
+
+        /* Depois de gravado: e-mail não derruba a troca (notificarTrocaSolicitante nunca lança). */
+        if (trocou) {
+          await notificarTrocaSolicitante({
+            chamado: { numero: chamado.numero, titulo: chamado.titulo },
+            anterior: {
+              usuarioId: chamado.solicitanteUsuarioId,
+              nome: chamado.solicitanteNome,
+              contato: chamado.solicitanteContato,
+            },
+            novo: { id: novo.id, nome: novo.nomeExibicao, email: novo.email },
+            autorUsuarioId: usuario?.id ?? null,
+            autorNome: usuario?.nomeExibicao ?? "Atendente",
+            origem: await origemPublicaEfetivaChamados(request),
+          });
+        }
       }
     }
 

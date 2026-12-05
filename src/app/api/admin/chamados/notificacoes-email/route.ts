@@ -8,13 +8,20 @@ import { comMetricasApi } from "@/lib/monitoramento/metricas";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+/* Todos os eventos -- faltando algum, o filtro por ele era ignorado e a lista vinha com todos. */
 const EVENTOS_VALIDOS: EventoNotificacaoChamado[] = [
   "aberto",
   "aceito",
   "nova_resposta",
   "resolvido_pendente",
+  "resolvido_automatico",
   "reaberto",
   "fechado",
+  "nova_mensagem_solicitante",
+  "adicionado_copia",
+  "aberto_atendente",
+  "solicitante_atribuido",
+  "solicitante_removido",
 ];
 
 async function handleGET(request: Request) {

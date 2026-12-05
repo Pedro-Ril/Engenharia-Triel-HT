@@ -262,11 +262,14 @@ export type EventoNotificacaoChamado =
   | "aceito"
   | "nova_resposta"
   | "resolvido_pendente"
+  | "resolvido_automatico"
   | "reaberto"
   | "fechado"
   | "nova_mensagem_solicitante"
   | "adicionado_copia"
-  | "aberto_atendente";
+  | "aberto_atendente"
+  | "solicitante_atribuido"
+  | "solicitante_removido";
 
 export interface NotificacaoEmailChamado {
   id: string;
