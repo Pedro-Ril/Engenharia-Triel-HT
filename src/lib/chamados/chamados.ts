@@ -1486,15 +1486,28 @@ async function transicionarStatus(params: {
       return `@statusPermitido${indice}`;
     });
 
+    /*
+     * Cada coluna aparece uma vez só no SET -- o SQL Server recusa a mesma
+     * coluna duas vezes (erro 264). Era o que quebrava o reabrir: as datas
+     * eram limpas numa segunda atribuição acrescentada no fim.
+     * Reabrir (em_andamento) limpa resolvido_em e fechado_em.
+     */
     const result = await request.query(`
       UPDATE dbo.portal_chamados
       SET
         [status] = @novoStatus,
         [atualizado_em] = SYSDATETIME(),
-        [resolvido_em] = CASE WHEN @novoStatus = 'resolvido' THEN SYSDATETIME() ELSE [resolvido_em] END,
-        [fechado_em] = CASE WHEN @novoStatus = 'fechado' THEN SYSDATETIME() ELSE [fechado_em] END,
+        [resolvido_em] = CASE
+          WHEN @novoStatus = 'resolvido' THEN SYSDATETIME()
+          WHEN @novoStatus = 'em_andamento' THEN NULL
+          ELSE [resolvido_em]
+        END,
+        [fechado_em] = CASE
+          WHEN @novoStatus = 'fechado' THEN SYSDATETIME()
+          WHEN @novoStatus = 'em_andamento' THEN NULL
+          ELSE [fechado_em]
+        END,
         [aguardando_confirmacao_em] = NULL
-        ${params.novoStatus === "em_andamento" ? ", [resolvido_em] = NULL, [fechado_em] = NULL" : ""}
       WHERE [id] = @chamadoId
         AND [status] IN (${parametrosStatus.join(", ")});
     `);
