@@ -39,6 +39,9 @@ build triel-drawing-config-link TrielDrawingConfigLink ":$OUT/triel-3dx-core.jar
 build triel-maturity-state TrielMaturityState ":$OUT/triel-3dx-core.jar"
 build triel-advanced-duplicate TrielAdvancedDuplicate ":$OUT/triel-3dx-core.jar"
 build triel-thumbnail TrielThumbnail ":$OUT/triel-3dx-core.jar"
+# linkable: API de saidas derivadas da Dassault (o mesmo caminho do botao "Gerar")
+DO_CP=":$LIB/ENODerivedOutputJobServices.jar:$LIB/ENODONavServices.jar:$LIB/ENODerivedFormatWebservices.jar:$LIB/ENODerivedFormatCommon.jar"
+build triel-linkable TrielLinkable ":$OUT/triel-3dx-core.jar$DO_CP"
 
 # ---------------------------------------------------------------------------------------------------------------
 # ief-checkin: correcao do salvamento pelo conector CAD. Alem do jar (modulo do plugin), gera a classe da Dassault

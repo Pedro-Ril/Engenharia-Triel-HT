@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { LayoutDashboard, ListChecks, Settings, Zap } from "lucide-react";
+import { Box, LayoutDashboard, ListChecks, Settings, Zap } from "lucide-react";
 
 import { SegmentedTabs } from "@/components/ui/SegmentedTabs";
 import { Stack } from "@/components/ui/Stack";
@@ -14,6 +14,7 @@ import { AMBIENTE } from "../utils/exibicao";
 import { AcoesPlugins3dx } from "./AcoesPlugins3dx";
 import { ConfiguracaoPlugins3dx } from "./ConfiguracaoPlugins3dx";
 import { ExecucoesPlugins3dx } from "./ExecucoesPlugins3dx";
+import { Linkable3dx } from "./Linkable3dx";
 import styles from "./Plugins3dx.module.css";
 import { VisaoGeralPlugins3dx } from "./VisaoGeralPlugins3dx";
 
@@ -22,11 +23,12 @@ interface Plugins3dxPainelProps {
   onFeedback: FeedbackHandler;
 }
 
-type AbaPlugins = "visao-geral" | "execucoes" | "acoes" | "configuracao";
+type AbaPlugins = "visao-geral" | "execucoes" | "linkable" | "acoes" | "configuracao";
 
 const ABAS: { valor: AbaPlugins; label: string; icon: typeof LayoutDashboard }[] = [
   { valor: "visao-geral", label: "Visão geral", icon: LayoutDashboard },
   { valor: "execucoes", label: "Execuções", icon: ListChecks },
+  { valor: "linkable", label: "Visualização 3D", icon: Box },
   { valor: "acoes", label: "Ações", icon: Zap },
   { valor: "configuracao", label: "Configuração", icon: Settings },
 ];
@@ -94,6 +96,9 @@ export function Plugins3dxPainel({ usuarios, onFeedback }: Plugins3dxPainelProps
             execucaoInicial={execucaoAberta}
             onFecharInicial={() => setExecucaoAberta(null)}
           />
+        )}
+        {aba === "linkable" && (
+          <Linkable3dx ambiente={ambiente} onFeedback={onFeedback} onIrParaAcoes={() => setAba("acoes")} />
         )}
         {aba === "acoes" && <AcoesPlugins3dx ambiente={ambiente} onFeedback={onFeedback} />}
         {aba === "configuracao" && (

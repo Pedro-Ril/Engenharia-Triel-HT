@@ -105,6 +105,15 @@ const CAMPOS: Record<string, CampoParametro[]> = {
     { nome: "origem", tipo: "texto", label: "Origem dos itens", dica: "SOLIDWORKS = só itens de CAD externo; vazio = todos" },
     { nome: "papel", tipo: "texto", label: "Contexto de segurança (leitura)", dica: "ctx::papel.organização.projeto", largo: true },
   ],
+  "linkable-refresh": [
+    { nome: "intervaloMin", tipo: "numero", label: "Intervalo da busca (min)", dica: "Peças alteradas desde a busca anterior" },
+    { nome: "esperaMin", tipo: "numero", label: "Espera após o salvamento (min)", dica: "Tempo para o job do próprio salvamento" },
+    { nome: "maxPorRodada", tipo: "numero", label: "Famílias enviadas por busca", dica: "0 = só lista, não envia" },
+    { nome: "limiteFila", tipo: "numero", label: "Limite de jobs de linkable no conversor", dica: "Acima disso espera a fila baixar" },
+    { nome: "prazoConversorHoras", tipo: "numero", label: "Prazo para o conversor pegar o job (h)", dica: "Passou disso vira falha (SLDSRV parada?)" },
+    { nome: "horaVarredura", tipo: "numero", label: "Hora da varredura completa (0–23)" },
+    { nome: "papel", tipo: "texto", label: "Contexto de segurança", dica: "ctx::papel.organização.projeto", largo: true },
+  ],
   "thumbnail-builder": [
     { nome: "loteTamanho", tipo: "numero", label: "Itens por lote", dica: "O app da SKA usava 3" },
     { nome: "timeoutMin", tipo: "numero", label: "Tempo máximo de um lote (min)" },

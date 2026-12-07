@@ -4,6 +4,7 @@ import { ValidationError } from "@/lib/auth/errors";
 import type { PortalUsuario } from "@/lib/auth/usuarios";
 import { getSqlServerPool, sql } from "@/lib/database/sql-server";
 import { registrarLog } from "@/lib/monitoramento/logs";
+import { buscarResumoLinkable, PLUGIN_LINKABLE } from "@/lib/plugins-3dx/linkable";
 import type {
   AcaoManual3dx,
   Ambiente3dx,
@@ -108,6 +109,15 @@ export const PARAMETROS_PLUGIN: Record<
     recuperarHoras: { tipo: "numero", label: "Na subida do nó, olhar as últimas (h)", min: 1, max: 720 },
     maxItensCarga: { tipo: "numero", label: "Limite padrão da carga antiga", min: 1, max: 20000 },
     origem: { tipo: "texto", label: "Origem dos itens" },
+  },
+  "linkable-refresh": {
+    papel: { tipo: "texto", label: "Contexto de segurança" },
+    intervaloMin: { tipo: "numero", label: "Intervalo da busca (min)", min: 5, max: 240 },
+    esperaMin: { tipo: "numero", label: "Espera após o salvamento antes de pedir (min)", min: 0, max: 1440 },
+    maxPorRodada: { tipo: "numero", label: "Famílias enviadas por busca", min: 0, max: 500 },
+    limiteFila: { tipo: "numero", label: "Limite de jobs de linkable na fila do conversor", min: 1, max: 1000 },
+    prazoConversorHoras: { tipo: "numero", label: "Prazo para o conversor pegar o job (h)", min: 1, max: 168 },
+    horaVarredura: { tipo: "numero", label: "Hora da varredura completa (0–23)", min: 0, max: 23 },
   },
   "thumbnail-builder": {
     loteTamanho: { tipo: "numero", label: "Itens por lote", min: 1, max: 20 },
@@ -233,7 +243,7 @@ export async function buscarVisaoGeral(ambiente: Ambiente3dx | null): Promise<Vi
   const pool = await getSqlServerPool();
   const req = () => pool.request().input("ambiente", sql.VarChar(10), ambiente);
 
-  const [plugins, ambientes, estatisticas, nos, ritmo] = await Promise.all([
+  const [plugins, ambientes, estatisticas, nos, ritmo, linkable] = await Promise.all([
     pool.request().query<PluginRow>(`
       SELECT [chave], [nome], [descricao]
       FROM dbo.portal_3dx_plugins
@@ -289,6 +299,11 @@ export async function buscarVisaoGeral(ambiente: Ambiente3dx | null): Promise<Vi
       FROM lotes
       GROUP BY [ambiente];
     `),
+    /* Visualização 3D: situação do linkable por ambiente (null enquanto a migração 0190 não foi aplicada) */
+    buscarResumoLinkable(ambiente).catch((erro: unknown) => {
+      if ((erro as { number?: number })?.number !== 208) console.error("Erro ao ler a situação do linkable:", erro);
+      return null;
+    }),
   ]);
 
   const vazia: EstatisticasPlugin3dx = {
@@ -354,6 +369,7 @@ export async function buscarVisaoGeral(ambiente: Ambiente3dx | null): Promise<Vi
       ...(row.chave === PLUGIN_GERADOR
         ? { ritmo: calcularRitmo(ritmo.recordset, est?.pendentes ?? 0, configDe) }
         : {}),
+      ...(row.chave === PLUGIN_LINKABLE ? { linkable } : {}),
     };
   });
 
@@ -788,7 +804,18 @@ export async function criarAcaoManual(acao: AcaoManual3dx, usuario: PortalUsuari
   let parametros: Record<string, unknown>;
   let dedup: string;
   let descricao: string;
-  if (acao.acao === "varredura") {
+  if (acao.plugin === "linkable-refresh" && acao.acao === "varredura") {
+    const periodo = acao.de && acao.ate ? `${acao.de} a ${acao.ate}` : null;
+    nome = periodo ? `Varredura do linkable ${periodo}` : "Varredura completa do linkable";
+    parametros = periodo ? { acao: "varredura", de: acao.de, ate: acao.ate } : { acao: "varredura" };
+    dedup = periodo ? `lk:varredura:${acao.de}:${acao.ate}` : "lk:varredura";
+    descricao = periodo ? `varredura do linkable de ${periodo}` : "varredura completa do linkable";
+  } else if (acao.plugin === "linkable-refresh") {
+    nome = acao.nome.trim();
+    parametros = { acao: "gerar", nome };
+    dedup = `manual:${acao.plugin}:gerar:${nome.toUpperCase()}`;
+    descricao = `gerar o linkable de ${nome}`;
+  } else if (acao.acao === "varredura") {
     nome = "Varredura dos desenhos liberados";
     parametros = { acao: "varredura", limite: acao.limite };
     dedup = "drw:varredura";

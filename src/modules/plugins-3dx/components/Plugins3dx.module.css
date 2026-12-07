@@ -537,6 +537,11 @@
   justify-content: start;
 }
 
+.formLinkable {
+  grid-template-columns: minmax(0, 200px) minmax(0, 170px) minmax(0, 170px) auto;
+  justify-content: start;
+}
+
 /* Abaixo do formulário da carga antiga: quanto ainda espera na fila + cancelar em massa. */
 .linhaCargaPendente {
   display: flex;
@@ -574,7 +579,8 @@
   }
 
   .formVarredura,
-  .formCargaAntiga {
+  .formCargaAntiga,
+  .formLinkable {
     grid-template-columns: minmax(0, 1fr);
     justify-content: stretch;
   }

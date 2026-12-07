@@ -40,7 +40,7 @@ const INTERVALO_MS = 10 * 60 * 1000;
 const MAX_TENTATIVAS = 3;
 const DIAS_TENDENCIA = 7;
 
-const ACOES_ALTERACAO = "'titulo_alterado', 'instancia_substituida', 'revisao_obsoleta', 'vinculo_criado'";
+const ACOES_ALTERACAO = "'titulo_alterado', 'instancia_substituida', 'revisao_obsoleta', 'vinculo_criado', 'job_criado'";
 
 declare global {
   var plugins3dxRelatorioAgendadorIniciado: boolean | undefined;

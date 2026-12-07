@@ -13,6 +13,7 @@ administrar fica em **Administração → Plugins 3DX**.
 | `TrielIefCheckin.jar` + `WEB-INF/classes` | `triel-ief-checkin/` | `ief-checkin`: correção do salvamento pelo conector CAD. A classe da Dassault `ENOIEFCheckinHandler` corrigida (gerada do `ENOIEFCmdHandlers.jar` pelo `build.sh`) e o `IefCheckinGuard` ficam em `WEB-INF/classes`; o jar só traz o modo do Portal, o resumo, o registro dos salvamentos com erro e o autoteste. Ver a seção própria abaixo |
 | `TrielAdvancedDuplicate.jar` | `triel-advanced-duplicate/` | `advanced-duplicate`: janela de Duplicação avançada. Filtro web na estrutura (`lifecycle/expand/federated`): o item principal já vem como "Duplicar com Desenhos" e os demais como "Reutilizar". Miniatura do item ao passar o mouse no título (0.3.0). Ver a seção própria abaixo |
 | `TrielThumbnail.jar` | `triel-thumbnail/` | `thumbnail-discovery` ("Miniaturas: busca"): acha os itens SOLIDWORKS (última revisão) sem miniatura e coloca na fila do gerador. Ver a seção própria abaixo |
+| `TrielLinkable.jar` | `triel-linkable/` | `linkable-refresh` ("Visualização 3D"): acha as peças SOLIDWORKS sem linkable (o que o 3D na web abre) ou com ele desatualizado e pede a geração ao conversor pelo mesmo caminho do botão "Gerar". Ver a seção própria abaixo |
 | `TrielThumbnailAgent` (Windows) | `triel-thumbnail-agent/` | `thumbnail-builder` ("Miniaturas: gerador"): agente no servidor do app 3DEXPERIENCE (TUMBSERVER01, 192.168.0.216) que gera as miniaturas da fila pelo PLMThumbnailBuilder da Dassault. Não vai no 3DSpace |
 
 `triel-visualizacao/` é outra coisa: o script que aplica o padrão de visualização do "Abrir com" (3DPlay/3D Navigate). Não é plugin.
@@ -73,7 +74,7 @@ Toda mudança em um jar sobe a versão **dele**: a constante `VERSION` do módul
 
 Ao mudar um jar: suba `VERSION` **e** acrescente a linha correspondente em `releases()`/`RELEASES`. Texto com acento, uma ou duas frases, do ponto de vista de quem usa.
 
-Versões atuais: núcleo 1.4.0, título (`duplicate-title`) 6.2.1, revisão (`replace-revision`) 7.2.1 em produção e 7.3.2 no dev-plm (desde 04/12/2026), desenho (`drawing-config-link`) 3.2.1, estado pelo banco (`maturity-state`) 1.3.0, salvamento do conector (`ief-checkin`) 1.3.1. Documentação completa: "Documentação Técnica - Plugins e melhorias do 3DEXPERIENCE" (pasta Portal Triel-HT).
+Versões atuais: núcleo 1.4.0, título (`duplicate-title`) 6.2.1, revisão (`replace-revision`) 7.2.1 em produção e 7.3.2 no dev-plm (desde 04/12/2026), desenho (`drawing-config-link`) 3.2.1, estado pelo banco (`maturity-state`) 1.3.0, salvamento do conector (`ief-checkin`) 1.3.1, visualização 3D (`linkable-refresh`) 0.1.0 (compilado, ainda não instalado). Documentação completa: "Documentação Técnica - Plugins e melhorias do 3DEXPERIENCE" (pasta Portal Triel-HT).
 
 ## Depois de um hotfix ou atualização do 3DEXPERIENCE
 
@@ -296,3 +297,58 @@ usuário do app 3DEXPERIENCE). Testes: `tool/LoteTest.java` (14).
 
 Migração `db/schema/0182_plugins_3dx_miniaturas.sql` (os dois plugins; gatilhos `descoberta` e `carga_antiga`; TESTE em
 Simulação, PRODUCAO em Desligado).
+
+## Visualização 3D: linkable-refresh
+
+O 3D na web das peças SOLIDWORKS abre o **linkable** (saída derivada ExactGeometry): um stream do 3DShape com label
+`CATIAV5INV6`. A regra da Dassault `SOLIDWORKS|onXCADSave|SLDPRT|ExactGeometry` já cria um job a cada salvamento, mas
+muitos falham ou ninguém pega (no dev, ago/2026: 157 falhas sem executor e 55 em Submitted). O plugin acha os buracos e
+pede de novo, sem afogar o conversor.
+
+**Regra (sem abrir arquivo):** pelo atributo `StreamDescriptors` do 3DShape
+(`SDv2(n,'label',tipo,'{MD5}próprio','{MD5}origem','ext','nome')`), só na última versão:
+- sem stream `CATIAV5INV6` = **sem linkable**;
+- md5 de origem do linkable diferente do md5 do stream `CATXCAD3DDocument` (o SLDPRT) = **desatualizado**;
+- sem `CATXCAD3DDocument` = ignorado (não há de onde gerar). Comparação em maiúsculas.
+
+**Geração (`Geracao.java`):** o mesmo caminho do botão "Gerar" das Saídas derivadas
+(`expandAndCreateJobs` → `ENODOWebServiceExpdCreateJobs.createJobFromInfo`, lido no bytecode da R2026x):
+`ENODOJobCompletionServices.getRepresentation`/`getSourceFormat`, regra `ondemand` com alvo ExactGeometry
+(`PLMDerivedFormatJobServices.getApplicableRules`), família CAD como objeto do job (`GetModelIdentifier`) com as
+configurações em `addMapFamilyObjects` (`GetFamilyIds`), e `createPLMDOJobKeyAttributes` + `createDerivedFormatJobs`.
+**Um job por família CAD** (`DOJob_<xcadmodel>_<rev>_<n>`), como o botão. Nada é gravado à mão. A `createApplicableJobs`
+da Dassault não serve (recusa SOLIDWORKS: "Family data not supported").
+
+**Ciclo** (no primeiro nó, por nome, entre os que deram sinal nos últimos 3 min):
+- **busca** a cada `intervaloMin` (30): 3DShapes alterados desde a busca anterior (30 min de folga; na subida do nó, as
+  últimas 24 h) → lista `portal_3dx_linkable_pendencias` (uma linha por ambiente e família); famílias em dia saem;
+- **envio**: tira da lista até `maxPorRodada` (20) famílias paradas há `esperaMin` (60, tempo para o job do próprio
+  salvamento) e, se a fila do conversor tiver menos de `limiteFila` (50) jobs de linkable não concluídos, enfileira um
+  trabalho por família (gatilho `descoberta`, dedup `lk:<physicalid da família>:<md5>`; a mesma versão não é tentada de
+  novo em 24 h);
+- **trabalho** (`{"acao":"familia"}`): confere de novo; já em dia = ignorada; já tem job da família no conversor =
+  `ja_na_fila`; fila cheia = nova tentativa em 15 min; Simulação = item `seria_gerado`; Ativo = item `job_criado`;
+- **conferência** a cada 5 min das famílias com job: concluído e linkable em dia = `linkable_confirmado` (sai da lista);
+  falha do conversor, concluído sem linkable ou parado além de `prazoConversorHoras` (6) = `linkable_falhou` (execução
+  com falha → aviso "Falha do plugin"). Família com falha só é pedida de novo se a peça for salva de novo ou pelo botão
+  Gerar;
+- **varredura completa** todo dia na `horaVarredura` (2 h): a base inteira, lista refeita e totais em
+  `portal_3dx_linkable_censo` (os números da tela, inclusive em Simulação). No dev, ~71 mil 3DShapes em menos de 1 min.
+
+**Ações manuais (Portal):** "Reprocessar um item" → "Visualização 3D (gerar linkable)" (`{"acao":"gerar","nome"}`;
+aceita prd-, xcadmodel-, 3sh- ou o título; gera mesmo em dia) e o cartão "Visualização 3D: varredura do linkable"
+(`{"acao":"varredura"}` = base inteira, ou com `de`/`ate` = só as peças alteradas no período, dia a dia; não cria job).
+
+**Portal:** aba **Visualização 3D** (resumo por ambiente, última varredura, pendências com busca/filtro e botão Gerar
+por linha), linha de situação no cartão do plugin na Visão geral, parâmetros na Configuração e `job_criado` contado
+como alteração no relatório diário. Rota `GET /api/admin/plugins-3dx/linkable`.
+
+**Classpath extra do build:** `ENODerivedOutputJobServices.jar`, `ENODONavServices.jar`,
+`ENODerivedFormatWebservices.jar`, `ENODerivedFormatCommon.jar` (todos do `WEB-INF/lib`). O autoteste confere
+`createDerivedFormatJobs`, `getApplicableRules`, `GetFamilyIds` e `getRepresentation`.
+
+**Modos:** Desligado = nada; Simulação = busca, varredura e lista funcionam, nenhum job é criado; Ativo = cria os jobs.
+Quem converte é o conversor do SOLIDWORKS (SLDSRV02 em produção; no dev, a SLDSRV03 quando ligada).
+
+Migração `db/schema/0190_plugins_3dx_linkable.sql` (as duas tabelas, GRANTs para `triel_3dx_plugins`, o plugin no
+catálogo; TESTE em Simulação, PRODUCAO em Desligado).

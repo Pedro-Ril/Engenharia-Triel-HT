@@ -100,6 +100,8 @@ export interface Plugin3dx {
   nos: NoPlugin3dx[];
   /* só no gerador de miniaturas (thumbnail-builder): ritmo das últimas 24 h e previsão da fila */
   ritmo?: RitmoGerador3dx;
+  /* só na Visualização 3D (linkable-refresh): situação por ambiente; null = tabelas ainda não criadas (0190) */
+  linkable?: ResumoLinkable3dx[] | null;
 }
 
 /*
@@ -226,6 +228,10 @@ export type AcaoManual3dx = { ambiente: Ambiente3dx } & (
   | { plugin: "thumbnail-discovery"; acao: "carga_antiga"; de: string; ate: string; maxItens: number }
   /* Miniaturas: manda um item (última revisão) para o gerador, mesmo que já tenha miniatura. */
   | { plugin: "thumbnail-discovery"; acao: "gerar"; nome: string }
+  /* Visualização 3D: pede o linkable de uma peça (família CAD) ao conversor, mesmo que esteja em dia. */
+  | { plugin: "linkable-refresh"; acao: "gerar"; nome: string }
+  /* Visualização 3D: confere a base inteira (de/ate null) ou as peças alteradas no período e refaz a lista. */
+  | { plugin: "linkable-refresh"; acao: "varredura"; de: string | null; ate: string | null }
 );
 
 /* O que a carga antiga de miniaturas ainda deixa na fila de um ambiente. */
@@ -393,4 +399,66 @@ export interface VerificacaoAmbiente3dx {
   servidores: Servidor3dx[];
   intervaloMinutos: number;
   ultimaVerificacaoEm: string | null;
+}
+
+/* ------------------------------------------------------------------ visualização 3D (linkable-refresh) */
+
+export type SituacaoLinkable3dx = "sem" | "defasado" | "na_fila" | "falhou";
+
+export const SITUACOES_LINKABLE_3DX: SituacaoLinkable3dx[] = ["sem", "defasado", "na_fila", "falhou"];
+
+/* Números de um ambiente: lista de pendências, últimos 7 dias e a última varredura completa. */
+export interface ResumoLinkable3dx {
+  ambiente: Ambiente3dx;
+  modo: ModoPlugin3dx | null;
+  sem: number;
+  defasados: number;
+  naFila: number;
+  falhas: number;
+  /* falhas porque o conversor não pegou o job no prazo (SLDSRV parada) */
+  conversorParado: number;
+  jobsCriados7d: number;
+  confirmados7d: number;
+  falhas7d: number;
+  simulados7d: number;
+  censo: {
+    em: string;
+    total: number;
+    semLinkable: number;
+    defasados: number;
+    familias: number;
+    duracaoMs: number | null;
+  } | null;
+}
+
+export interface PendenciaLinkable3dx {
+  id: string;
+  ambiente: Ambiente3dx;
+  familiaNome: string;
+  revisao: string | null;
+  titulo: string | null;
+  situacao: SituacaoLinkable3dx;
+  configuracoes: number;
+  tentativas: number;
+  ultimoJob: string | null;
+  ultimoJobStatus: string | null;
+  ultimoJobEm: string | null;
+  ultimoErro: string | null;
+  detectadoEm: string;
+  atualizadoEm: string;
+}
+
+export interface PaginaLinkable3dx {
+  resumo: ResumoLinkable3dx[];
+  pendencias: PendenciaLinkable3dx[];
+  total: number;
+  pagina: number;
+  tamanhoPagina: number;
+}
+
+export interface FiltrosLinkable3dx {
+  ambiente: Ambiente3dx | null;
+  situacao: SituacaoLinkable3dx | null;
+  busca: string | null;
+  pagina: number;
 }

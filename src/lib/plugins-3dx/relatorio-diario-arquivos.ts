@@ -57,8 +57,9 @@ import {
 const MODULO = "Plugins 3DX";
 
 /* O que de fato mudou no 3DEXPERIENCE (Ativo) e o que mudaria (Simulação). "pai_nao_liberado" não altera nada. */
-const ACOES_ALTERACAO = new Set(["titulo_alterado", "instancia_substituida", "revisao_obsoleta", "vinculo_criado"]);
-const ACOES_SIMULADAS = new Set([...ACOES_ALTERACAO].map((acao) => `seria_${acao}`));
+/* job_criado = job de linkable (Visualização 3D) criado no conversor; em Simulação ele registra seria_gerado */
+const ACOES_ALTERACAO = new Set(["titulo_alterado", "instancia_substituida", "revisao_obsoleta", "vinculo_criado", "job_criado"]);
+const ACOES_SIMULADAS = new Set([...[...ACOES_ALTERACAO].map((acao) => `seria_${acao}`), "seria_gerado"]);
 
 export interface ItemRelatorio3dx extends ItemExecucao3dx {
   execucaoId: string;

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CopyCheck, Image as ImageIcon, Inbox, Play, RefreshCw, ScanSearch, X } from "lucide-react";
+import { Box, CopyCheck, Image as ImageIcon, Inbox, Play, RefreshCw, ScanSearch, X } from "lucide-react";
 
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -48,6 +48,7 @@ const OPCOES_REPROCESSAR = [
   { value: "drawing-config-link", label: "Desenho por configuração" },
   { value: "replace-revision", label: "Revisão nos conjuntos" },
   { value: "thumbnail-discovery", label: "Miniatura (gerar de novo)" },
+  { value: "linkable-refresh", label: "Visualização 3D (gerar linkable)" },
 ];
 
 const OPCOES_AMBIENTE = AMBIENTES_3DX.map((valor) => ({ value: valor, label: AMBIENTE[valor].label }));
@@ -56,6 +57,43 @@ const OPCOES_AMBIENTE = AMBIENTES_3DX.map((valor) => ({ value: valor, label: AMB
 function formatarDia(iso: string): string {
   const [ano, mes, dia] = iso.split("-");
   return `${dia}/${mes}/${ano}`;
+}
+
+function tituloConfirmacao(acao: AcaoManual3dx): string {
+  if (acao.plugin === "linkable-refresh") return acao.acao === "varredura" ? "Varredura do linkable" : "Gerar linkable";
+  if (acao.acao === "varredura") return "Iniciar varredura";
+  if (acao.acao === "vigia") return "Verificar componentes duplicados";
+  if (acao.acao === "carga_antiga") return "Carga antiga de miniaturas";
+  if (acao.acao === "gerar") return "Gerar miniatura";
+  return "Reprocessar item";
+}
+
+function mensagemConfirmacao(acao: AcaoManual3dx): string {
+  const ambiente = AMBIENTE[acao.ambiente].label.toLowerCase();
+  const deProducao = acao.ambiente === "PRODUCAO" ? " de produção" : "";
+  if (acao.plugin === "linkable-refresh") {
+    if (acao.acao === "gerar") {
+      return `Pedir ao conversor o linkable (3D na web) da família de ${acao.nome} no 3DSpace de ${ambiente}, mesmo que já esteja em dia. No modo Ativo, cria um job de saída derivada no 3DEXPERIENCE${deProducao}; em Simulação, só registra.`;
+    }
+    const alvo =
+      acao.de && acao.ate
+        ? `as peças SOLIDWORKS alteradas de ${formatarDia(acao.de)} a ${formatarDia(acao.ate)}`
+        : "a base inteira de peças SOLIDWORKS";
+    return `Conferir ${alvo} no 3DSpace de ${ambiente} e refazer a lista de pendências do linkable. Não cria job; só leitura no 3DEXPERIENCE.`;
+  }
+  if (acao.acao === "varredura") {
+    return `Varredura de ${acao.limite > 0 ? `até ${acao.limite}` : "todos os"} desenho(s) liberado(s) no 3DSpace de ${ambiente}. No modo Ativo, cria os vínculos que faltarem.`;
+  }
+  if (acao.acao === "vigia") {
+    return `Conferir os conjuntos atualizados pelo plugin nos últimos ${acao.dias} dia(s) no 3DSpace de ${ambiente}. Só leitura: nada é alterado no 3DEXPERIENCE; o resultado aparece em Execuções.`;
+  }
+  if (acao.acao === "carga_antiga") {
+    return `Procurar itens sem miniatura alterados de ${formatarDia(acao.de)} a ${formatarDia(acao.ate)} (até ${acao.maxItens}) no 3DSpace de ${ambiente}. No modo Ativo, eles vão para a fila do gerador (depois dos itens novos).`;
+  }
+  if (acao.acao === "gerar") {
+    return `Mandar a última revisão de ${acao.nome} para o gerador de miniaturas de ${ambiente}, mesmo que já tenha miniatura. Com a busca e o gerador em Ativo, a miniatura é refeita no 3DEXPERIENCE${deProducao}.`;
+  }
+  return `Reprocessar ${acao.nome} no 3DSpace de ${ambiente}. No modo Ativo, o plugin altera o 3DEXPERIENCE${deProducao}.`;
 }
 
 /*
@@ -76,6 +114,9 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
   const [cargaDe, setCargaDe] = useState("");
   const [cargaAte, setCargaAte] = useState("");
   const [cargaMax, setCargaMax] = useState("5000");
+  const [ambienteLinkable, setAmbienteLinkable] = useState<Ambiente3dx>(ambientePadrao);
+  const [linkableDe, setLinkableDe] = useState("");
+  const [linkableAte, setLinkableAte] = useState("");
   const [confirmar, setConfirmar] = useState<AcaoManual3dx | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [fila, setFila] = useState<Execucao3dx[]>([]);
@@ -93,6 +134,7 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
     setAmbienteVarredura(ambientePadrao);
     setAmbienteVigia(ambientePadrao);
     setAmbienteCarga(ambientePadrao);
+    setAmbienteLinkable(ambientePadrao);
   }
 
   useEffect(() => {
@@ -164,7 +206,9 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
       ? { ambiente: ambienteReprocessar, plugin: "replace-revision", acao: "reprocessar", nome: nome.trim() }
       : pluginReprocessar === "thumbnail-discovery"
         ? { ambiente: ambienteReprocessar, plugin: "thumbnail-discovery", acao: "gerar", nome: nome.trim() }
-        : { ambiente: ambienteReprocessar, plugin: "drawing-config-link", acao: "reprocessar", nome: nome.trim() }
+        : pluginReprocessar === "linkable-refresh"
+          ? { ambiente: ambienteReprocessar, plugin: "linkable-refresh", acao: "gerar", nome: nome.trim() }
+          : { ambiente: ambienteReprocessar, plugin: "drawing-config-link", acao: "reprocessar", nome: nome.trim() }
     : null;
   const ehDesenho = pluginReprocessar === "drawing-config-link";
 
@@ -180,6 +224,19 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
         }
       : null;
 
+  /* sem datas = base inteira; com as duas datas = só as peças alteradas no período */
+  const periodoLinkable = Boolean(linkableDe || linkableAte);
+  const varreduraLinkable: AcaoManual3dx | null =
+    !periodoLinkable || (linkableDe && linkableAte && linkableAte >= linkableDe)
+      ? {
+          ambiente: ambienteLinkable,
+          plugin: "linkable-refresh",
+          acao: "varredura",
+          de: linkableDe || null,
+          ate: linkableAte || null,
+        }
+      : null;
+
   const emProducao = confirmar?.ambiente === "PRODUCAO";
   const rotuloAmbienteConfirmar = confirmar ? AMBIENTE[confirmar.ambiente].label : "";
 
@@ -187,7 +244,7 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
     <Stack gap={20}>
       <Card
         title="Reprocessar um item"
-        description="Roda o plugin de novo para um desenho (última revisão liberada) ou uma peça (última revisão); só trata o que faltou. Miniatura: manda a última revisão do item para o gerador, mesmo que já tenha miniatura (para refazer uma errada)."
+        description="Roda o plugin de novo para um desenho (última revisão liberada) ou uma peça (última revisão); só trata o que faltou. Miniatura: manda a última revisão do item para o gerador, mesmo que já tenha miniatura (para refazer uma errada). Visualização 3D: pede o linkable da peça ao conversor, mesmo que já esteja em dia (aceita prd-, xcadmodel-, 3sh- ou o título)."
       >
         <div className={`${styles.formLinha} ${styles.formReprocessar}`}>
           <Field label="Ambiente">
@@ -206,7 +263,9 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
                 ? "Nome do desenho no 3DEXPERIENCE"
                 : pluginReprocessar === "thumbnail-discovery"
                   ? "Nome do item no 3DEXPERIENCE"
-                  : "Nome da peça no 3DEXPERIENCE"
+                  : pluginReprocessar === "linkable-refresh"
+                    ? "Nome ou título da peça SOLIDWORKS"
+                    : "Nome da peça no 3DEXPERIENCE"
             }
           >
             <Input
@@ -344,6 +403,36 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
       </Card>
 
       <Card
+        allowOverflow /* o calendário do DateInput abre para fora do cartão */
+        title="Visualização 3D: varredura do linkable"
+        description="Confere as peças SOLIDWORKS (última versão) sem linkable ou com o linkable desatualizado e refaz a lista da aba Visualização 3D. Sem datas, confere a base inteira (a mesma da varredura noturna); com período, só as peças alteradas nele. Não cria job: a busca periódica manda as famílias ao conversor aos poucos."
+      >
+        <div className={`${styles.formLinha} ${styles.formLinkable}`}>
+          <Field label="Ambiente">
+            <Dropdown
+              value={ambienteLinkable}
+              options={OPCOES_AMBIENTE}
+              onValueChange={(valor) => setAmbienteLinkable(valor as Ambiente3dx)}
+            />
+          </Field>
+          <Field label="De (opcional)">
+            <DateInput value={linkableDe} max={linkableAte || undefined} onValueChange={setLinkableDe} />
+          </Field>
+          <Field label="Até (opcional)">
+            <DateInput value={linkableAte} min={linkableDe || undefined} onValueChange={setLinkableAte} />
+          </Field>
+          <Button
+            variant="secondary"
+            disabled={!varreduraLinkable}
+            onClick={() => varreduraLinkable && setConfirmar(varreduraLinkable)}
+          >
+            <Box size={15} />
+            Iniciar varredura
+          </Button>
+        </div>
+      </Card>
+
+      <Card
         title="Fila"
         description="Trabalhos esperando ou em processamento nos nós do 3DSpace e no gerador de miniaturas (cada ambiente tem a sua fila)."
         actions={
@@ -422,29 +511,9 @@ export function AcoesPlugins3dx({ ambiente, onFeedback }: AcoesProps) {
 
       <ConfirmDialog
         open={confirmar !== null}
-        title={
-          (confirmar?.acao === "varredura"
-            ? "Iniciar varredura"
-            : confirmar?.acao === "vigia"
-              ? "Verificar componentes duplicados"
-              : confirmar?.acao === "carga_antiga"
-                ? "Carga antiga de miniaturas"
-                : confirmar?.acao === "gerar"
-                  ? "Gerar miniatura"
-                  : "Reprocessar item") + ` em ${rotuloAmbienteConfirmar}`
-        }
+        title={confirmar ? `${tituloConfirmacao(confirmar)} em ${rotuloAmbienteConfirmar}` : ""}
         variant={emProducao ? "danger" : "warning"}
-        message={
-          confirmar?.acao === "varredura"
-            ? `Varredura de ${confirmar.limite > 0 ? `até ${confirmar.limite}` : "todos os"} desenho(s) liberado(s) no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, cria os vínculos que faltarem.`
-            : confirmar?.acao === "vigia"
-              ? `Conferir os conjuntos atualizados pelo plugin nos últimos ${confirmar.dias} dia(s) no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. Só leitura: nada é alterado no 3DEXPERIENCE; o resultado aparece em Execuções.`
-              : confirmar?.acao === "carga_antiga"
-                ? `Procurar itens sem miniatura alterados de ${formatarDia(confirmar.de)} a ${formatarDia(confirmar.ate)} (até ${confirmar.maxItens}) no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, eles vão para a fila do gerador (depois dos itens novos).`
-                : confirmar?.acao === "gerar"
-                  ? `Mandar a última revisão de ${confirmar.nome} para o gerador de miniaturas de ${rotuloAmbienteConfirmar.toLowerCase()}, mesmo que já tenha miniatura. Com a busca e o gerador em Ativo, a miniatura é refeita no 3DEXPERIENCE${emProducao ? " de produção" : ""}.`
-                  : `Reprocessar ${confirmar && "nome" in confirmar ? confirmar.nome : ""} no 3DSpace de ${rotuloAmbienteConfirmar.toLowerCase()}. No modo Ativo, o plugin altera o 3DEXPERIENCE${emProducao ? " de produção" : ""}.`
-        }
+        message={confirmar ? mensagemConfirmacao(confirmar) : ""}
         confirmLabel="Enviar"
         loading={enviando}
         onConfirm={executar}

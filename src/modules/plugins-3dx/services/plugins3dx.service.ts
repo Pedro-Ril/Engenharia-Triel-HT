@@ -6,11 +6,13 @@ import type {
   DetalheExecucao3dx,
   EnviosRelatorio3dx,
   FiltrosExecucoes3dx,
+  FiltrosLinkable3dx,
   ModoPlugin3dx,
   NivelAviso3dx,
   NovoDestinatario3dx,
   PaginaEventos3dx,
   PaginaExecucoes3dx,
+  PaginaLinkable3dx,
   VerificacaoAmbiente3dx,
   Versao3dx,
   VisaoGeralPlugins3dx,
@@ -87,6 +89,15 @@ export function cancelarExecucao(id: string) {
 
 export function enviarAcao(acao: AcaoManual3dx) {
   return chamar<{ id: string }>("/acoes", json("POST", acao));
+}
+
+/* Visualização 3D (linkable): resumo por ambiente + uma página das pendências. */
+export function listarLinkable(filtros: FiltrosLinkable3dx) {
+  const busca = new URLSearchParams({ pagina: String(filtros.pagina) });
+  if (filtros.ambiente) busca.set("ambiente", filtros.ambiente);
+  if (filtros.situacao) busca.set("situacao", filtros.situacao);
+  if (filtros.busca) busca.set("busca", filtros.busca);
+  return chamar<PaginaLinkable3dx>(`/linkable?${busca.toString()}`);
 }
 
 /* Carga antiga de miniaturas: o que ainda espera na fila do ambiente, e o cancelamento em massa. */

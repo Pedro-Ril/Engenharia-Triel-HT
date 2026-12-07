@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, Boxes, Cpu, Gauge, History, Hourglass, ListChecks, Monitor, Puzzle, Server } from "lucide-react";
+import { AlertTriangle, Box, Boxes, Cpu, Gauge, History, Hourglass, ListChecks, Monitor, Puzzle, Server } from "lucide-react";
 
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -20,6 +20,7 @@ import type {
   ModoPlugin3dx,
   NoPlugin3dx,
   Plugin3dx,
+  ResumoLinkable3dx,
   RitmoGerador3dx,
   Versao3dx,
   VisaoGeralPlugins3dx as VisaoGeral,
@@ -404,6 +405,7 @@ function CardPlugin({
         </div>
 
         {plugin.ritmo && <LinhaRitmo ritmo={plugin.ritmo} pendentes={est.pendentes} />}
+        {plugin.linkable !== undefined && <LinhasLinkable resumo={plugin.linkable} />}
 
         <Stack gap={8}>
           <h4 className={styles.tituloSecao}>
@@ -467,6 +469,40 @@ function LinhaRitmo({ ritmo, pendentes }: { ritmo: RitmoGerador3dx; pendentes: n
         .
       </span>
     </div>
+  );
+}
+
+/* Visualização 3D: uma linha por ambiente com a lista de pendências e o resultado dos últimos 7 dias. */
+function LinhasLinkable({ resumo }: { resumo: ResumoLinkable3dx[] | null }) {
+  if (resumo === null) {
+    return (
+      <div className={styles.linhaRitmo}>
+        <Box size={16} aria-hidden="true" />
+        Situação do linkable indisponível: as tabelas da migração 0190 ainda não existem neste banco.
+      </div>
+    );
+  }
+  return (
+    <>
+      {resumo.map((r) => (
+        <div key={r.ambiente} className={styles.linhaRitmo}>
+          <Box size={16} aria-hidden="true" />
+          <span>
+            <strong>{AMBIENTE[r.ambiente].label}:</strong> {r.sem} sem linkable · {r.defasados} desatualizada(s) ·{" "}
+            {r.naFila} no conversor · {r.falhas} com falha
+            {r.modo === "SIMULACAO"
+              ? ` · 7 dias: ${r.simulados7d} seriam pedida(s) (Simulação)`
+              : ` · 7 dias: ${r.jobsCriados7d} job(s) criado(s), ${r.confirmados7d} conferido(s), ${r.falhas7d} falha(s)`}
+            {r.censo &&
+              ` · última varredura (${formatarDataHoraCurta(r.censo.em)}): ${r.censo.semLinkable} sem e ${r.censo.defasados} desatualizada(s) em ${r.censo.total} peça(s)`}
+            .
+          </span>
+          {r.conversorParado > 0 && (
+            <Badge variant="danger">{r.conversorParado} job(s) que o conversor não pegou: conferir a SLDSRV</Badge>
+          )}
+        </div>
+      ))}
+    </>
   );
 }
 

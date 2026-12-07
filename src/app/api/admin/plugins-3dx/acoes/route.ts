@@ -61,6 +61,18 @@ async function handlePOST(request: Request) {
       const maxItens = optionalInteger(body.maxItens, "maxItens", 5000);
       if (maxItens < 1 || maxItens > 20000) throw new ValidationError("O limite de itens deve estar entre 1 e 20.000.");
       acao = { ambiente, plugin: "thumbnail-discovery", acao: "carga_antiga", de, ate, maxItens };
+    } else if (body.plugin === "linkable-refresh" && body.acao === "gerar") {
+      acao = { ambiente, plugin: "linkable-refresh", acao: "gerar", nome: requiredText(body.nome, "nome", 200) };
+    } else if (body.plugin === "linkable-refresh" && body.acao === "varredura") {
+      /* sem período = base inteira; com período, as duas datas */
+      const temPeriodo = Boolean(body.de || body.ate);
+      const de = temPeriodo ? dataIso(body.de, "Data inicial") : null;
+      const ate = temPeriodo ? dataIso(body.ate, "Data final") : null;
+      if (de && ate && ate < de) throw new ValidationError("A data final não pode ser antes da inicial.");
+      if (de && ate && (Date.parse(`${ate}T00:00:00Z`) - Date.parse(`${de}T00:00:00Z`)) / 86_400_000 + 1 > 366) {
+        throw new ValidationError("Período de no máximo 1 ano por varredura (faça em partes).");
+      }
+      acao = { ambiente, plugin: "linkable-refresh", acao: "varredura", de, ate };
     } else {
       throw new ValidationError("Ação inválida.");
     }

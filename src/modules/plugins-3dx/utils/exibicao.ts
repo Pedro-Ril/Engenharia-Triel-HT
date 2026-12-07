@@ -5,6 +5,7 @@ import type {
   ModoPlugin3dx,
   NivelEvento3dx,
   SituacaoArquivoVisualizacao3dx,
+  SituacaoLinkable3dx,
   StatusExecucao3dx,
   StatusVerificacao3dx,
 } from "../types/plugins3dx.types";
@@ -60,6 +61,7 @@ export const NOME_CURTO_PLUGIN: Record<string, string> = {
   "advanced-duplicate": "Duplicação avançada",
   "thumbnail-discovery": "Miniaturas: busca",
   "thumbnail-builder": "Miniaturas: gerador",
+  "linkable-refresh": "Visualização 3D",
 };
 
 export function nomeCurtoPlugin(chave: string): string {
@@ -125,8 +127,8 @@ export const GATILHO: Record<GatilhoExecucao3dx, string> = {
   manual: "Manual (Portal)",
   consulta: "Consulta (integrador)",
   salvamento: "Salvamento (conector)",
-  descoberta: "Busca de miniaturas",
-  carga_antiga: "Carga antiga (miniaturas)",
+  descoberta: "Busca periódica",
+  carga_antiga: "Carga antiga",
   reagendado: "Nova tentativa (reserva)",
   vigia: "Vigia de duplicidade",
 };
@@ -164,6 +166,29 @@ export const ACAO_ITEM: Record<string, string> = {
   seria_gerada: "Miniatura seria gerada",
   miniatura_confirmada: "Miniatura conferida no 3DSpace",
   falha_lote: "Lote do gerador falhou",
+  /* visualização 3D (linkable-refresh) */
+  familia_enfileirada: "Enviada para geração do linkable",
+  seria_gerado: "Linkable seria pedido ao conversor",
+  job_criado: "Job do linkable criado no conversor",
+  ja_na_fila: "Já havia job no conversor",
+  linkable_confirmado: "Linkable conferido no 3DSpace",
+  linkable_falhou: "Linkable não foi gerado",
+};
+
+/* Situação de uma família na lista de pendências do linkable (portal_3dx_linkable_pendencias). */
+export const SITUACAO_LINKABLE: Record<SituacaoLinkable3dx, { label: string; variante: VarianteBadge; descricao: string }> = {
+  sem: { label: "Sem linkable", variante: "warning", descricao: "Alguma configuração não tem o linkable (3D na web)." },
+  defasado: {
+    label: "Desatualizado",
+    variante: "warning",
+    descricao: "A peça foi salva de novo e o linkable ficou da versão anterior.",
+  },
+  na_fila: { label: "No conversor", variante: "info", descricao: "Job criado; aguardando o conversor (SLDSRV)." },
+  falhou: {
+    label: "Falhou",
+    variante: "danger",
+    descricao: "O conversor falhou ou não pegou o job. Só é pedido de novo se a peça for salva ou pelo botão Gerar.",
+  },
 };
 
 /*
