@@ -87,7 +87,8 @@ public class LinkableRefreshModule implements PluginModule {
         return List.of(Release.of("0.1.0", "2026-12-07", "Primeira versão: acha as peças SOLIDWORKS sem linkable ou "
                 + "com o linkable desatualizado (StreamDescriptors do 3DShape) e pede a geração ao conversor pelo "
                 + "mesmo caminho do botão Gerar, uma família CAD por vez e sem afogar a fila. Lista de pendências e "
-                + "totais na aba Visualização 3D do Portal; conferência do resultado com aviso de falha."));
+                + "totais na página do plugin no Portal (Plugins 3DX > Visualização 3D, aba Pendências); "
+                + "conferência do resultado com aviso de falha."));
     }
 
     @Override
