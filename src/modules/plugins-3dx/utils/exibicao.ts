@@ -1,5 +1,6 @@
 import type {
   Ambiente3dx,
+  Plugin3dx,
   FiltroStatusExecucao3dx,
   GatilhoExecucao3dx,
   ModoPlugin3dx,
@@ -256,4 +257,114 @@ export function rotuloNo(no: string | null): string {
   const [host, base] = no.split(":", 2);
   const pasta = base?.split("/").filter(Boolean).pop();
   return pasta ? `${host} · ${pasta}` : no;
+}
+
+/* Componente do núcleo comum na tabela de versões (os plugins usam a própria chave). */
+export const NUCLEO = "core";
+/* Padrão de visualização do "Abrir com": melhoria sem plugin (sem modo nem nós), só com histórico de versões. */
+export const VISUALIZACAO = "visualizacao";
+/* Gerador de miniaturas: roda no agente Windows (sem nós do 3DSpace) e mostra o ritmo da fila. */
+export const CHAVE_GERADOR = "thumbnail-builder";
+
+/*
+ * Grupos da visão geral e uma linha do que cada plugin faz (o nome completo e a descrição longa vêm do banco).
+ * Plugin novo fora desta lista aparece em "Outros" até ganhar o seu grupo aqui.
+ */
+export const GRUPOS_PLUGIN: { grupo: string; descricao: string; plugins: { chave: string; resumo: string }[] }[] = [
+  {
+    grupo: "Liberação e estrutura",
+    descricao: "Agem quando um item é duplicado ou liberado.",
+    plugins: [
+      { chave: "duplicate-title", resumo: "Título automático na duplicação" },
+      { chave: "replace-revision", resumo: "Troca a revisão nos conjuntos liberados" },
+      { chave: "drawing-config-link", resumo: "Liga o desenho a todas as configurações da peça" },
+      { chave: "maturity-state", resumo: "Estado de maturidade lido do banco para o integrador" },
+    ],
+  },
+  {
+    grupo: "Conector CAD",
+    descricao: "Salvamento e duplicação pelo SOLIDWORKS e pela janela do 3DEXPERIENCE.",
+    plugins: [
+      { chave: "ief-checkin", resumo: "Correção do salvamento pelo conector" },
+      { chave: "advanced-duplicate", resumo: "Janela de duplicação avançada" },
+    ],
+  },
+  {
+    grupo: "Visualização",
+    descricao: "Miniaturas e o 3D na web das peças SOLIDWORKS.",
+    plugins: [
+      { chave: "thumbnail-discovery", resumo: "Acha os itens sem miniatura" },
+      { chave: "thumbnail-builder", resumo: "Gera as miniaturas (agente Windows)" },
+      { chave: "linkable-refresh", resumo: "Gera o linkable que falta ou está desatualizado" },
+    ],
+  },
+];
+
+export function grupoDoPlugin(chave: string): { grupo: string; resumo: string | null } {
+  for (const g of GRUPOS_PLUGIN) {
+    const p = g.plugins.find((item) => item.chave === chave);
+    if (p) return { grupo: g.grupo, resumo: p.resumo };
+  }
+  return { grupo: "Outros", resumo: null };
+}
+
+/* Um ponto de atenção da visão geral (cada um abre a página do plugin). */
+export interface AlertaPlugin3dx {
+  chave: string;
+  nivel: "danger" | "warning";
+  texto: string;
+}
+
+/*
+ * O que pede atenção agora, a partir dos dados da visão geral: nó sem contato ou sem ambiente, autoteste com
+ * falha, modo em uso diferente do configurado, falhas nas últimas 24 h e job de linkable que o conversor não pegou.
+ * Agentes do gerador sem contato há dias são esperados (máquina desligada) e entram como aviso, não erro.
+ */
+export function alertasPlugins(plugins: Plugin3dx[]): AlertaPlugin3dx[] {
+  const lista: AlertaPlugin3dx[] = [];
+  for (const p of plugins) {
+    const nome = nomeCurtoPlugin(p.chave);
+    const ativos = p.ambientes.PRODUCAO.modo !== "DESLIGADO" || p.ambientes.TESTE.modo !== "DESLIGADO";
+    for (const no of p.nos) {
+      const ondeNo = rotuloNo(no.no).split(" · ")[0];
+      const modoEsperado = no.ambiente ? p.ambientes[no.ambiente].modo : "DESLIGADO";
+      if (!no.ambiente) {
+        lista.push({ chave: p.chave, nivel: "danger", texto: `${nome}: ${ondeNo} sem ambiente (plugins desligados nele)` });
+      }
+      if (no.atrasado && modoEsperado !== "DESLIGADO") {
+        lista.push({
+          chave: p.chave,
+          nivel: ehNoAgente(no) ? "warning" : "danger",
+          texto: `${nome}: ${ondeNo} sem contato desde ${formatarDataHoraCurta(no.ultimoContato)}`,
+        });
+      }
+      if (no.autoteste === "falha") {
+        lista.push({ chave: p.chave, nivel: "danger", texto: `${nome}: autoteste falhou em ${ondeNo}` });
+      }
+      if (no.modoEmUso && no.ambiente && no.modoEmUso !== modoEsperado && !no.atrasado) {
+        lista.push({
+          chave: p.chave,
+          nivel: "warning",
+          texto: `${nome}: ${ondeNo} usando ${MODO[no.modoEmUso].label} (configurado ${MODO[modoEsperado].label})`,
+        });
+      }
+    }
+    if (ativos && p.estatisticas.falhas24h > 0) {
+      lista.push({
+        chave: p.chave,
+        nivel: "warning",
+        texto: `${nome}: ${p.estatisticas.falhas24h} execução(ões) com falha nas últimas 24 h`,
+      });
+    }
+    for (const r of p.linkable ?? []) {
+      if (r.conversorParado > 0) {
+        lista.push({
+          chave: p.chave,
+          nivel: "danger",
+          texto: `${nome}: ${r.conversorParado} job(s) que o conversor não pegou em ${AMBIENTE[r.ambiente].label} (conferir a SLDSRV)`,
+        });
+      }
+    }
+  }
+  return lista.sort((a, b) => (a.nivel === b.nivel ? 0 : a.nivel === "danger" ? -1 : 1));
 }

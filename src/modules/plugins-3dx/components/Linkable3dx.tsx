@@ -34,7 +34,7 @@ import styles from "./Plugins3dx.module.css";
 interface Linkable3dxProps {
   ambiente: Ambiente3dx | null;
   onFeedback: FeedbackHandler;
-  /* abre a aba Ações (varredura manual fica lá, com as outras ações) */
+  /* abre a aba Ações da página do plugin (varredura manual e gerar por nome ficam lá) */
   onIrParaAcoes: () => void;
 }
 
@@ -127,7 +127,7 @@ export function Linkable3dx({ ambiente, onFeedback, onIrParaAcoes }: Linkable3dx
   return (
     <Stack gap={20}>
       <Card
-        title="Visualização 3D (linkable)"
+        title="Situação do linkable"
         description="Peças SOLIDWORKS (última versão) sem o linkable que o 3D na web abre, ou com ele desatualizado depois de um novo salvamento. O plugin confere a cada busca, pede a geração ao conversor (SLDSRV) aos poucos, uma família CAD por vez, e confere o resultado."
         actions={
           <Stack direction="row" gap={8} wrap>

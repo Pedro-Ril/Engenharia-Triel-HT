@@ -523,8 +523,8 @@
   align-items: end;
 }
 
-.formReprocessar {
-  grid-template-columns: minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1.4fr) auto;
+.formItem {
+  grid-template-columns: minmax(0, 200px) minmax(0, 1fr) auto;
 }
 
 .formVarredura {
@@ -573,7 +573,7 @@
 }
 
 @media (max-width: 900px) {
-  .formReprocessar,
+  .formItem,
   .formDestinatario {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -839,26 +839,149 @@
   }
 }
 
-/* Título do grupo "Melhorias" na Visão geral (separa infraestrutura da Dassault do que a Triel-HT acrescentou). */
-.grupoMelhorias {
+/* Visão geral: faixa de pontos de atenção (cada um abre a página do plugin). */
+.listaAlertas {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.alertaLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.alertaLink:hover,
+.alertaLink:focus-visible {
+  text-decoration: underline;
+}
+
+/* Visão geral: células da tabela de plugins. */
+.celulaNumeros {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.celulaVersao {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.setaLinha {
+  color: var(--text-faint);
+  flex-shrink: 0;
+}
+
+.linhaClicavel:hover .setaLinha,
+.linhaClicavel:focus-visible .setaLinha {
+  color: var(--primary);
+}
+
+.linhaClicavel:focus-visible {
+  outline: 2px solid var(--primary-ring);
+  outline-offset: -2px;
+}
+
+/* Página do plugin: cabeçalho com o voltar, o nome, o grupo e o modo em cada ambiente. */
+.paginaPlugin {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.cabecalhoPlugin {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.voltar {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.voltar:hover,
+.voltar:focus-visible {
+  color: var(--primary);
+}
+
+.tituloPluginLinha {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.tituloPluginInfo {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  margin-top: 8px;
-  padding: 0 4px;
+  min-width: 0;
+  max-width: 820px;
 }
 
-.tituloGrupo {
-  margin: 0;
-  font-size: 17px;
+.grupoPlugin {
+  color: var(--primary);
+  font-size: 12px;
   font-weight: 700;
-  color: var(--text);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
-.textoGrupo {
+.tituloPlugin {
   margin: 0;
-  max-width: 980px;
+  color: var(--text);
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.descricaoPlugin {
+  margin: 0;
   color: var(--text-muted);
   font-size: 13px;
   line-height: 1.5;
+}
+
+.cabecalhoPluginAcoes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* Fila em Execuções: botão de mostrar todos, recolhida por padrão. */
+.rodapeFila {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.paginaPlugin {
+  scroll-margin-top: 16px;
 }

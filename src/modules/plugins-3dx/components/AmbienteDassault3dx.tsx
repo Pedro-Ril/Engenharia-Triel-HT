@@ -101,7 +101,7 @@ function NomeServidor({ servidor }: { servidor: Servidor3dx }) {
 /*
  * Ambiente 3DEXPERIENCE (infraestrutura da Dassault): o build de cada nó do 3DSpace, desde quando, e se ele
  * responde. Um build novo = hotfix aplicado: hora de conferir as melhorias (autoteste dos plugins e o padrão de
- * visualização, nos cards abaixo).
+ * visualização).
  */
 export function AmbienteDassault3dx({
   ambiente,
@@ -114,7 +114,7 @@ export function AmbienteDassault3dx({
   const servidores = filtrar(dados?.servidores, ambiente);
 
   const descricao =
-    "Versão da Dassault em cada nó do 3DSpace. Quando muda, houve hotfix: confira as melhorias abaixo." +
+    "Versão da Dassault em cada nó do 3DSpace. Quando muda, houve hotfix: confira o padrão de visualização abaixo e o autoteste dos plugins na Visão geral." +
     (dados
       ? ` Conferido a cada ${dados.intervaloMinutos} min` +
         (dados.ultimaVerificacaoEm ? `; última vez em ${formatarDataHoraCurta(dados.ultimaVerificacaoEm)}.` : ".")

@@ -45,6 +45,7 @@ import {
 } from "../utils/exportarPlugins3dx";
 import type { FiltroAplicado } from "../utils/exportarPlugins3dx";
 import { DetalheExecucaoModal } from "./DetalheExecucaoModal";
+import { FilaPlugins3dx } from "./FilaPlugins3dx";
 import styles from "./Plugins3dx.module.css";
 
 interface ExecucoesProps {
@@ -52,6 +53,8 @@ interface ExecucoesProps {
   onFeedback: FeedbackHandler;
   execucaoInicial: string | null;
   onFecharInicial: () => void;
+  /* filtro de plugin ao abrir (vem do "Ver execuções" da página do plugin) */
+  pluginInicial?: string;
 }
 
 const OPCOES_PLUGIN = [
@@ -69,8 +72,14 @@ const OPCOES_GATILHO = [
   ...Object.entries(GATILHO).map(([valor, label]) => ({ value: valor, label })),
 ];
 
-export function ExecucoesPlugins3dx({ ambiente, onFeedback, execucaoInicial, onFecharInicial }: ExecucoesProps) {
-  const [plugin, setPlugin] = useState("");
+export function ExecucoesPlugins3dx({
+  ambiente,
+  onFeedback,
+  execucaoInicial,
+  onFecharInicial,
+  pluginInicial = "",
+}: ExecucoesProps) {
+  const [plugin, setPlugin] = useState(pluginInicial);
   const [status, setStatus] = useState("");
   const [gatilho, setGatilho] = useState("");
   const [buscaDigitada, setBuscaDigitada] = useState("");
@@ -87,6 +96,13 @@ export function ExecucoesPlugins3dx({ ambiente, onFeedback, execucaoInicial, onF
   const [ambienteAnterior, setAmbienteAnterior] = useState(ambiente);
   if (ambiente !== ambienteAnterior) {
     setAmbienteAnterior(ambiente);
+    setPagina(1);
+  }
+  /* "Ver execuções" de outro plugin com a aba já aberta: troca o filtro (mesmo ajuste durante o render). */
+  const [pluginInicialAnterior, setPluginInicialAnterior] = useState(pluginInicial);
+  if (pluginInicial !== pluginInicialAnterior) {
+    setPluginInicialAnterior(pluginInicial);
+    setPlugin(pluginInicial);
     setPagina(1);
   }
 
@@ -177,170 +193,173 @@ export function ExecucoesPlugins3dx({ ambiente, onFeedback, execucaoInicial, onF
   }
 
   return (
-    <Card
-      title="Execuções"
-      description="Cada liberação, duplicação, rotina noturna ou ação manual tratada pelos plugins. Clique para ver o detalhe de cada objeto."
-      actions={
-        <Stack direction="row" gap={8} wrap>
-          <Button variant="secondary" onClick={() => setRecarregar((v) => v + 1)}>
-            <RefreshCw size={15} />
-            Atualizar
-          </Button>
-          {/* Exporta a lista inteira com os filtros de baixo (todas as páginas), não só a página da tela. */}
-          <DropdownMenu
-            label="Exportar execuções com os filtros aplicados"
-            triggerText={exportando ? "Exportando..." : "Exportar"}
-            triggerIcon={<Download size={15} />}
-            disabled={exportando || !resultado || resultado.total === 0}
-            items={[
-              {
-                value: "pdf",
-                label: "Lista em PDF",
-                icon: <FileText size={15} />,
-                onSelect: () => void exportar("pdf"),
-              },
-              {
-                value: "excel",
-                label: "Lista em Excel",
-                icon: <FileSpreadsheet size={15} />,
-                onSelect: () => void exportar("excel"),
-              },
-            ]}
-          />
-        </Stack>
-      }
-    >
-      <Stack gap={16}>
-        <div className={styles.filtros}>
-          <div className={styles.filtroBusca}>
-            <Field label="Buscar">
-              <Input
-                value={buscaDigitada}
-                placeholder="Item, título, conjunto afetado ou usuário"
-                onChange={(e) => setBuscaDigitada(e.target.value)}
-              />
-            </Field>
-          </div>
-          <div className={styles.filtroData}>
-            <Field label="De">
-              <Input type="date" value={de} onChange={(e) => mudar(setDe)(e.target.value)} />
-            </Field>
-          </div>
-          <div className={styles.filtroData}>
-            <Field label="Até">
-              <Input type="date" value={ate} onChange={(e) => mudar(setAte)(e.target.value)} />
-            </Field>
-          </div>
-          <div className={styles.filtroCampo}>
-            <Field label="Plugin">
-              <Dropdown value={plugin} options={OPCOES_PLUGIN} onValueChange={mudar(setPlugin)} />
-            </Field>
-          </div>
-          <div className={styles.filtroCampo}>
-            <Field label="Status">
-              <Dropdown value={status} options={OPCOES_STATUS} onValueChange={mudar(setStatus)} />
-            </Field>
-          </div>
-          <div className={styles.filtroCampo}>
-            <Field label="Gatilho">
-              <Dropdown value={gatilho} options={OPCOES_GATILHO} onValueChange={mudar(setGatilho)} />
-            </Field>
-          </div>
-        </div>
-
-        {carregando ? (
-          <Loader label="Carregando execuções..." />
-        ) : !resultado || resultado.execucoes.length === 0 ? (
-          <EmptyState
-            icon={busca ? <Search size={26} /> : <ListChecks size={26} />}
-            title="Nenhuma execução"
-            description="As execuções aparecem aqui assim que os plugins do 3DSpace tratam uma liberação, duplicação ou ação manual."
-          />
-        ) : (
-          <Stack gap={16}>
-            <Table minWidth={980}>
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell>Quando</TableHeaderCell>
-                  <TableHeaderCell>Plugin</TableHeaderCell>
-                  <TableHeaderCell>Objeto</TableHeaderCell>
-                  <TableHeaderCell>Quem</TableHeaderCell>
-                  <TableHeaderCell>Status</TableHeaderCell>
-                  <TableHeaderCell align="right">Itens</TableHeaderCell>
-                  <TableHeaderCell align="right">Duração</TableHeaderCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {resultado.execucoes.map((execucao) => (
-                  <TableRow key={execucao.id} className={styles.linhaClicavel} onClick={() => setAberta(execucao.id)}>
-                    <TableCell style={{ whiteSpace: "nowrap" }}>
-                      <div className={styles.celulaObjeto}>
-                        <span>{formatarDataHora(execucao.enfileiradoEm)}</span>
-                        <span className={styles.textoSecundario}>{GATILHO[execucao.gatilho]}</span>
-                      </div>
-                    </TableCell>
-                    <TableCell style={{ whiteSpace: "nowrap" }}>
-                      <div className={styles.celulaObjeto}>
-                        <span>{nomeCurtoPlugin(execucao.pluginChave)}</span>
-                        <span className={styles.ambienteMini}>
-                          <span className={styles[`ponto_${execucao.ambiente}`]} aria-hidden="true" />
-                          {AMBIENTE[execucao.ambiente].label}
-                        </span>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className={styles.celulaObjeto}>
-                        <span className={styles.nomeObjeto}>
-                          {rotuloObjeto(execucao.objetoNome, execucao.objetoRevisao, execucao.objetoTitulo)}
-                        </span>
-                        {execucao.resumo && (
-                          <span className={styles.resumoLinha} title={execucao.resumo}>
-                            {execucao.resumo}
-                          </span>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell style={{ whiteSpace: "nowrap" }}>
-                      {execucao.atorNome ?? execucao.atorLogin ?? execucao.solicitadoPorNome ?? "—"}
-                    </TableCell>
-                    <TableCell>
-                      <div className={styles.badgesLinha}>
-                        <Badge variant={situacaoExecucao(execucao).variante}>{situacaoExecucao(execucao).label}</Badge>
-                        {execucao.modo !== "ATIVO" && (
-                          <Badge variant={MODO[execucao.modo].variante}>{MODO[execucao.modo].label}</Badge>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell align="right" style={{ whiteSpace: "nowrap" }}>
-                      <div className={styles.celulaObjeto}>
-                        <span>{execucao.totalItens ?? "—"}</span>
-                        {(execucao.totalFalhas ?? 0) > 0 && (
-                          <span className={styles.noErro}>{execucao.totalFalhas} falha(s)</span>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell align="right" style={{ whiteSpace: "nowrap" }}>
-                      {formatarDuracao(execucao.duracaoMs)}
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-            {totalPaginas > 1 && <Pagination page={pagina} totalPages={totalPaginas} onPageChange={setPagina} />}
+    <Stack gap={20}>
+      <FilaPlugins3dx ambiente={ambiente} onFeedback={onFeedback} />
+      <Card
+        title="Execuções"
+        description="Cada liberação, duplicação, rotina noturna ou ação manual tratada pelos plugins. Clique para ver o detalhe de cada objeto."
+        actions={
+          <Stack direction="row" gap={8} wrap>
+            <Button variant="secondary" onClick={() => setRecarregar((v) => v + 1)}>
+              <RefreshCw size={15} />
+              Atualizar
+            </Button>
+            {/* Exporta a lista inteira com os filtros de baixo (todas as páginas), não só a página da tela. */}
+            <DropdownMenu
+              label="Exportar execuções com os filtros aplicados"
+              triggerText={exportando ? "Exportando..." : "Exportar"}
+              triggerIcon={<Download size={15} />}
+              disabled={exportando || !resultado || resultado.total === 0}
+              items={[
+                {
+                  value: "pdf",
+                  label: "Lista em PDF",
+                  icon: <FileText size={15} />,
+                  onSelect: () => void exportar("pdf"),
+                },
+                {
+                  value: "excel",
+                  label: "Lista em Excel",
+                  icon: <FileSpreadsheet size={15} />,
+                  onSelect: () => void exportar("excel"),
+                },
+              ]}
+            />
           </Stack>
-        )}
-      </Stack>
+        }
+      >
+        <Stack gap={16}>
+          <div className={styles.filtros}>
+            <div className={styles.filtroBusca}>
+              <Field label="Buscar">
+                <Input
+                  value={buscaDigitada}
+                  placeholder="Item, título, conjunto afetado ou usuário"
+                  onChange={(e) => setBuscaDigitada(e.target.value)}
+                />
+              </Field>
+            </div>
+            <div className={styles.filtroData}>
+              <Field label="De">
+                <Input type="date" value={de} onChange={(e) => mudar(setDe)(e.target.value)} />
+              </Field>
+            </div>
+            <div className={styles.filtroData}>
+              <Field label="Até">
+                <Input type="date" value={ate} onChange={(e) => mudar(setAte)(e.target.value)} />
+              </Field>
+            </div>
+            <div className={styles.filtroCampo}>
+              <Field label="Plugin">
+                <Dropdown value={plugin} options={OPCOES_PLUGIN} onValueChange={mudar(setPlugin)} />
+              </Field>
+            </div>
+            <div className={styles.filtroCampo}>
+              <Field label="Status">
+                <Dropdown value={status} options={OPCOES_STATUS} onValueChange={mudar(setStatus)} />
+              </Field>
+            </div>
+            <div className={styles.filtroCampo}>
+              <Field label="Gatilho">
+                <Dropdown value={gatilho} options={OPCOES_GATILHO} onValueChange={mudar(setGatilho)} />
+              </Field>
+            </div>
+          </div>
 
-      <DetalheExecucaoModal
-        id={aberta}
-        onFeedback={onFeedback}
-        onAbrirOutra={setAberta}
-        onClose={() => {
-          setAberta(null);
-          onFecharInicial();
-        }}
-        onAlterada={() => setRecarregar((v) => v + 1)}
-      />
-    </Card>
+          {carregando ? (
+            <Loader label="Carregando execuções..." />
+          ) : !resultado || resultado.execucoes.length === 0 ? (
+            <EmptyState
+              icon={busca ? <Search size={26} /> : <ListChecks size={26} />}
+              title="Nenhuma execução"
+              description="As execuções aparecem aqui assim que os plugins do 3DSpace tratam uma liberação, duplicação ou ação manual."
+            />
+          ) : (
+            <Stack gap={16}>
+              <Table minWidth={980}>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>Quando</TableHeaderCell>
+                    <TableHeaderCell>Plugin</TableHeaderCell>
+                    <TableHeaderCell>Objeto</TableHeaderCell>
+                    <TableHeaderCell>Quem</TableHeaderCell>
+                    <TableHeaderCell>Status</TableHeaderCell>
+                    <TableHeaderCell align="right">Itens</TableHeaderCell>
+                    <TableHeaderCell align="right">Duração</TableHeaderCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {resultado.execucoes.map((execucao) => (
+                    <TableRow key={execucao.id} className={styles.linhaClicavel} onClick={() => setAberta(execucao.id)}>
+                      <TableCell style={{ whiteSpace: "nowrap" }}>
+                        <div className={styles.celulaObjeto}>
+                          <span>{formatarDataHora(execucao.enfileiradoEm)}</span>
+                          <span className={styles.textoSecundario}>{GATILHO[execucao.gatilho]}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell style={{ whiteSpace: "nowrap" }}>
+                        <div className={styles.celulaObjeto}>
+                          <span>{nomeCurtoPlugin(execucao.pluginChave)}</span>
+                          <span className={styles.ambienteMini}>
+                            <span className={styles[`ponto_${execucao.ambiente}`]} aria-hidden="true" />
+                            {AMBIENTE[execucao.ambiente].label}
+                          </span>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className={styles.celulaObjeto}>
+                          <span className={styles.nomeObjeto}>
+                            {rotuloObjeto(execucao.objetoNome, execucao.objetoRevisao, execucao.objetoTitulo)}
+                          </span>
+                          {execucao.resumo && (
+                            <span className={styles.resumoLinha} title={execucao.resumo}>
+                              {execucao.resumo}
+                            </span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell style={{ whiteSpace: "nowrap" }}>
+                        {execucao.atorNome ?? execucao.atorLogin ?? execucao.solicitadoPorNome ?? "—"}
+                      </TableCell>
+                      <TableCell>
+                        <div className={styles.badgesLinha}>
+                          <Badge variant={situacaoExecucao(execucao).variante}>{situacaoExecucao(execucao).label}</Badge>
+                          {execucao.modo !== "ATIVO" && (
+                            <Badge variant={MODO[execucao.modo].variante}>{MODO[execucao.modo].label}</Badge>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell align="right" style={{ whiteSpace: "nowrap" }}>
+                        <div className={styles.celulaObjeto}>
+                          <span>{execucao.totalItens ?? "—"}</span>
+                          {(execucao.totalFalhas ?? 0) > 0 && (
+                            <span className={styles.noErro}>{execucao.totalFalhas} falha(s)</span>
+                          )}
+                        </div>
+                      </TableCell>
+                      <TableCell align="right" style={{ whiteSpace: "nowrap" }}>
+                        {formatarDuracao(execucao.duracaoMs)}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+              {totalPaginas > 1 && <Pagination page={pagina} totalPages={totalPaginas} onPageChange={setPagina} />}
+            </Stack>
+          )}
+        </Stack>
+
+        <DetalheExecucaoModal
+          id={aberta}
+          onFeedback={onFeedback}
+          onAbrirOutra={setAberta}
+          onClose={() => {
+            setAberta(null);
+            onFecharInicial();
+          }}
+          onAlterada={() => setRecarregar((v) => v + 1)}
+        />
+      </Card>
+    </Stack>
   );
 }

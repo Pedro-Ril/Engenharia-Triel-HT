@@ -34,31 +34,46 @@ export function HistoricoVersoesModal({ titulo, versoes, nos, versaoDoNo, onClos
       description={`${total} ${total === 1 ? "versão" : "versões"}, da mais nova para a mais antiga.`}
       onClose={onClose}
     >
-      <ol className={styles.linhaTempo}>
-        {versoes.map((v, indice) => {
-          const emUso = nos.filter((no) => versaoDoNo(no) === v.versao);
-          const atual = emUso.length > 0;
-          return (
-            <li key={v.versao} className={`${styles.marcoVersao} ${atual ? styles.marcoVersaoAtual : ""}`}>
-              <span className={styles.pontoTempo} aria-hidden="true" />
-              <div className={styles.conteudoVersao}>
-                <div className={styles.cabecalhoVersao}>
-                  <span className={styles.numeroVersao}>{rotuloVersao(v.versao)}</span>
-                  {emUso.map((no) => (
-                    <Badge key={no.no} variant="success">
-                      em uso · {rotuloNo(no.no).split(" · ")[0]}
-                      {no.ambiente ? ` (${AMBIENTE[no.ambiente].label})` : ""}
-                    </Badge>
-                  ))}
-                  {indice === 0 && !atual && <Badge variant="neutral">mais recente</Badge>}
-                  {v.lancadaEm && <span className={styles.dataVersao}>{formatarDataLancamento(v.lancadaEm)}</span>}
-                </div>
-                <p className={styles.notaVersao}>{v.notas}</p>
-              </div>
-            </li>
-          );
-        })}
-      </ol>
+      <LinhaTempoVersoes versoes={versoes} nos={nos} versaoDoNo={versaoDoNo} />
     </Modal>
+  );
+}
+
+/* Linha do tempo das versões (no modal e na aba Versões da página do plugin). */
+export function LinhaTempoVersoes({
+  versoes,
+  nos,
+  versaoDoNo,
+}: {
+  versoes: Versao3dx[];
+  nos: NoPlugin3dx[];
+  versaoDoNo: (no: NoPlugin3dx) => string | null;
+}) {
+  return (
+    <ol className={styles.linhaTempo}>
+      {versoes.map((v, indice) => {
+        const emUso = nos.filter((no) => versaoDoNo(no) === v.versao);
+        const atual = emUso.length > 0;
+        return (
+          <li key={v.versao} className={`${styles.marcoVersao} ${atual ? styles.marcoVersaoAtual : ""}`}>
+            <span className={styles.pontoTempo} aria-hidden="true" />
+            <div className={styles.conteudoVersao}>
+              <div className={styles.cabecalhoVersao}>
+                <span className={styles.numeroVersao}>{rotuloVersao(v.versao)}</span>
+                {emUso.map((no) => (
+                  <Badge key={no.no} variant="success">
+                    em uso · {rotuloNo(no.no).split(" · ")[0]}
+                    {no.ambiente ? ` (${AMBIENTE[no.ambiente].label})` : ""}
+                  </Badge>
+                ))}
+                {indice === 0 && !atual && <Badge variant="neutral">mais recente</Badge>}
+                {v.lancadaEm && <span className={styles.dataVersao}>{formatarDataLancamento(v.lancadaEm)}</span>}
+              </div>
+              <p className={styles.notaVersao}>{v.notas}</p>
+            </div>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
