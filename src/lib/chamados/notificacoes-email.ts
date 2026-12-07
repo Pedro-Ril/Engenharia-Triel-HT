@@ -14,7 +14,7 @@ import {
 } from "@/lib/smtp/template-email";
 
 import { listarAtendentesParaNotificacao } from "./atendentes";
-import { listarCopiaDoChamado, type FormatoMensagem } from "./chamados";
+import { listarAtendentesAdicionais, listarCopiaDoChamado, type FormatoMensagem } from "./chamados";
 import { htmlMensagemParaEmail, htmlParaTexto } from "./mensagem-html";
 
 export type EventoNotificacaoChamado =
@@ -36,7 +36,9 @@ export type EventoNotificacaoChamado =
   | "solicitante_removido"
   /* Pausa e retomada, ao solicitante -- com a observação digitada pelo atendente (ver pausarChamado/retomarChamado). */
   | "pausado"
-  | "retomado";
+  | "retomado"
+  /* Endereçado a quem foi incluído como atendente adicional do chamado. Ver notificarAtendenteAdicionado. */
+  | "atendente_adicionado";
 
 export interface NotificacaoEmailChamado {
   id: string;
@@ -172,7 +174,12 @@ interface ConteudoEmail {
 /* Só os eventos endereçados ao solicitante -- "nova_mensagem_solicitante" (ao atendente do chamado), "adicionado_copia" (a uma pessoa específica) e "aberto_atendente" (aos atendentes do setor) têm sua própria montagem de conteúdo. */
 type EventoParaSolicitante = Exclude<
   EventoNotificacaoChamado,
-  "nova_mensagem_solicitante" | "adicionado_copia" | "aberto_atendente" | "solicitante_atribuido" | "solicitante_removido"
+  | "nova_mensagem_solicitante"
+  | "adicionado_copia"
+  | "aberto_atendente"
+  | "solicitante_atribuido"
+  | "solicitante_removido"
+  | "atendente_adicionado"
 >;
 
 function montarConteudo(
@@ -304,13 +311,7 @@ function montarConteudo(
           ${montarBotaoEmailHtml(botaoTexto, link)}
           ${montarLinkEmailHtml(link)}
         `,
-        corpoTexto: `Olá, ${chamado.solicitanteNome}!
-
-${autorNome} pausou o atendimento do seu chamado ${referencia}. Observação:${montarBlocoIteracaoTexto(mensagem, undefined)}
-
-Você será avisado por e-mail quando o atendimento for retomado.
-
-${link}`,
+        corpoTexto: `Olá, ${chamado.solicitanteNome}!\n\n${autorNome} pausou o atendimento do seu chamado ${referencia}. Observação:${montarBlocoIteracaoTexto(mensagem, undefined)}\n\nVocê será avisado por e-mail quando o atendimento for retomado.\n\n${link}`,
       };
 
     case "retomado":
@@ -325,9 +326,7 @@ ${link}`,
           ${montarBotaoEmailHtml(botaoTexto, link)}
           ${montarLinkEmailHtml(link)}
         `,
-        corpoTexto: `Olá, ${chamado.solicitanteNome}!
-
-${autorNome} retomou o atendimento do seu chamado ${referencia}.${mensagem?.texto ? ` Observação:${montarBlocoIteracaoTexto(mensagem, undefined)}` : ""}
+        corpoTexto: `Olá, ${chamado.solicitanteNome}!\n\n${autorNome} retomou o atendimento do seu chamado ${referencia}.${mensagem?.texto ? ` Observação:${montarBlocoIteracaoTexto(mensagem, undefined)}` : ""}
 
 ${link}`,
       };
@@ -700,42 +699,99 @@ export interface NotificarAtendenteParams {
 /*
  * Espelho de notificarSolicitanteChamado, na direção contrária --
  * disparado quando quem escreve NÃO é atendente (solicitante ou
- * usuário em cópia), avisando o atendente responsável. Sem atendente
- * atribuído ainda, não há para quem notificar (a fila de atendimento
- * já mostra o chamado normalmente).
+ * usuário em cópia), avisando o atendente responsável e os atendentes
+ * adicionais (ver adicionarAtendenteAdicional). Sem atendente atribuído
+ * ainda, não há para quem notificar (a fila de atendimento já mostra o
+ * chamado normalmente). Quem está em cópia já recebe a mesma mensagem por
+ * notificarCopiaChamado -- não recebe de novo aqui; e-mail repetido vai uma vez.
  */
 export async function notificarAtendenteChamado(params: NotificarAtendenteParams): Promise<void> {
   const { chamado, origem, autorNome, mensagem, anexos } = params;
 
-  if (!chamado.atendenteUsuarioId) return;
+  const [responsavel, adicionais, copia] = await Promise.all([
+    chamado.atendenteUsuarioId ? buscarUsuarioPorId(chamado.atendenteUsuarioId) : Promise.resolve(null),
+    listarAtendentesAdicionais(chamado.id),
+    listarCopiaDoChamado(chamado.id),
+  ]);
 
-  const atendente = await buscarUsuarioPorId(chamado.atendenteUsuarioId);
-  if (!atendente?.email || !EMAIL_REGEX.test(atendente.email)) return;
+  const destinatarios = [
+    ...(responsavel ? [{ nome: responsavel.nomeExibicao, email: responsavel.email }] : []),
+    ...adicionais.map((pessoa) => ({ nome: pessoa.nome, email: pessoa.email })),
+  ];
+  const jaAvisados = new Set(
+    copia.map((pessoa) => pessoa.email?.trim().toLowerCase()).filter((email): email is string => Boolean(email))
+  );
 
   const link = `${origem}/chamados/${chamado.numero}`;
   const referencia = `#${chamado.numero} — ${chamado.titulo}`;
   const assunto = `Nova mensagem no chamado ${referencia} — Portal Triel-HT`;
 
-  const corpoHtml = `
-    <p style="margin: 0 0 18px; font-size: 16px;">Olá, <strong>${atendente.nomeExibicao}</strong>!</p>
-    <p style="margin: 0 0 18px;">
-      <strong>${autorNome}</strong> respondeu ao chamado <strong>${referencia}</strong>, que você atende.
-    </p>
-    ${montarBlocoIteracaoHtml(mensagem, anexos, origem, "")}
-    ${montarBotaoEmailHtml("Ver chamado", link)}
-    ${montarLinkEmailHtml(link)}
-  `;
-  const corpoTexto = `Olá, ${atendente.nomeExibicao}!\n\n${autorNome} respondeu ao chamado ${referencia}, que você atende.${montarBlocoIteracaoTexto(mensagem, anexos)}\n\n${link}`;
+  for (const destinatario of destinatarios) {
+    const email = destinatario.email?.trim() ?? "";
+    if (!EMAIL_REGEX.test(email) || jaAvisados.has(email.toLowerCase())) continue;
+    jaAvisados.add(email.toLowerCase());
+
+    const corpoHtml = `
+      <p style="margin: 0 0 18px; font-size: 16px;">Olá, <strong>${escaparHtml(destinatario.nome)}</strong>!</p>
+      <p style="margin: 0 0 18px;">
+        <strong>${autorNome}</strong> respondeu ao chamado <strong>${referencia}</strong>, que você atende.
+      </p>
+      ${montarBlocoIteracaoHtml(mensagem, anexos, origem, "")}
+      ${montarBotaoEmailHtml("Ver chamado", link)}
+      ${montarLinkEmailHtml(link)}
+    `;
+    const corpoTexto = `Olá, ${destinatario.nome}!\n\n${autorNome} respondeu ao chamado ${referencia}, que você atende.${montarBlocoIteracaoTexto(mensagem, anexos)}\n\n${link}`;
+
+    await enviarNotificacaoUnica({
+      chamadoNumero: chamado.numero,
+      chamadoTitulo: chamado.titulo,
+      evento: "nova_mensagem_solicitante",
+      destinatarioEmail: email,
+      destinatarioNome: destinatario.nome,
+      assunto,
+      corpoHtml,
+      corpoTexto,
+      origem,
+    });
+  }
+}
+
+export interface NotificarAtendenteAdicionadoParams {
+  chamado: { numero: number; titulo: string; solicitanteNome: string };
+  destinatarioEmail: string;
+  destinatarioNome: string;
+  autorNome: string;
+  origem: string;
+}
+
+/* No momento em que o responsável inclui alguém como atendente adicional. */
+export async function notificarAtendenteAdicionado(params: NotificarAtendenteAdicionadoParams): Promise<void> {
+  const { chamado, destinatarioEmail, destinatarioNome, autorNome, origem } = params;
+  if (!EMAIL_REGEX.test(destinatarioEmail.trim())) return;
+
+  const link = `${origem}/chamados/${chamado.numero}`;
+  const referencia = `#${chamado.numero} — ${chamado.titulo}`;
 
   await enviarNotificacaoUnica({
     chamadoNumero: chamado.numero,
     chamadoTitulo: chamado.titulo,
-    evento: "nova_mensagem_solicitante",
-    destinatarioEmail: atendente.email,
-    destinatarioNome: atendente.nomeExibicao,
-    assunto,
-    corpoHtml,
-    corpoTexto,
+    evento: "atendente_adicionado",
+    destinatarioEmail: destinatarioEmail.trim(),
+    destinatarioNome,
+    assunto: `Você foi incluído no atendimento do chamado #${chamado.numero} — Portal Triel-HT`,
+    corpoHtml: `
+      <p style="margin: 0 0 18px; font-size: 16px;">Olá, <strong>${escaparHtml(destinatarioNome)}</strong>!</p>
+      <p style="margin: 0 0 18px;">
+        <strong>${escaparHtml(autorNome)}</strong> incluiu você como atendente do chamado
+        <strong>${escaparHtml(referencia)}</strong>, aberto por ${escaparHtml(chamado.solicitanteNome)}.
+      </p>
+      ${montarBotaoEmailHtml("Ver chamado", link)}
+      ${montarLinkEmailHtml(link)}
+      <p style="margin: 0; font-size: 13px; color: #6b7280;">
+        Você vai receber por e-mail as mensagens do solicitante neste chamado.
+      </p>
+    `,
+    corpoTexto: `Olá, ${destinatarioNome}!\n\n${autorNome} incluiu você como atendente do chamado ${referencia}, aberto por ${chamado.solicitanteNome}.\n\n${link}\n\nVocê vai receber por e-mail as mensagens do solicitante neste chamado.`,
     origem,
   });
 }

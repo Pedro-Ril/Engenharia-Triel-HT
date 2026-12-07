@@ -248,3 +248,13 @@ export async function requireAtendenteChamadosApi(): Promise<
 
   return { acesso: { usuario, setorIds }, negado: null };
 }
+
+/* Quem inclui/remove atendentes adicionais de um chamado: o atendente responsável ou um administrador. */
+export function podeGerenciarAtendentesAdicionais(
+  chamado: { atendenteUsuarioId: string | null },
+  usuario: PortalUsuario | null
+): usuario is PortalUsuario {
+  if (!usuario) return false;
+  if (usuario.ehAdministrador) return true;
+  return (chamado.atendenteUsuarioId ?? "").toLowerCase() === usuario.id.toLowerCase();
+}

@@ -42,6 +42,7 @@ const EVENTO_LABELS: Record<EventoNotificacaoChamado, string> = {
   solicitante_removido: "Solicitante trocado (pessoa anterior)",
   pausado: "Chamado pausado",
   retomado: "Chamado retomado",
+  atendente_adicionado: "Incluído como atendente",
 };
 
 const OPCOES_EVENTO = [

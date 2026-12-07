@@ -1,4 +1,5 @@
 import type {
+  AtendenteAdicionalChamado,
   CategoriaChamado,
   Chamado,
   ChamadoMensagem,
@@ -131,6 +132,24 @@ export async function removerUsuarioCopiaChamado(
   const response = await fetch(`/api/chamados/${numero}/copia/${usuarioId}`, {
     method: "DELETE",
   });
+  return parseResponse(response);
+}
+
+/* Atendentes adicionais: só o responsável ou um administrador (a rota confere). */
+export async function incluirAtendenteChamado(
+  numero: number,
+  usuarioId: string
+): Promise<ApiEnvelope<AtendenteAdicionalChamado[]>> {
+  const response = await fetch(`/api/chamados/${numero}/atendentes`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ usuarioId }),
+  });
+  return parseResponse(response);
+}
+
+export async function removerAtendenteChamado(numero: number, usuarioId: string): Promise<ApiEnvelope<null>> {
+  const response = await fetch(`/api/chamados/${numero}/atendentes/${usuarioId}`, { method: "DELETE" });
   return parseResponse(response);
 }
 

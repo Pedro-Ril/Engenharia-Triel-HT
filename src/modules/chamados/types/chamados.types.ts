@@ -98,6 +98,8 @@ export interface OpcaoUnidadeFiltro {
 /* Só a fila de atendimento devolve esse campo extra — ver listarFilaAtendimento no servidor. */
 export interface ChamadoResumoFila extends ChamadoResumo {
   temInteracaoNova: boolean;
+  /* Nomes dos atendentes adicionais -- "Responsável +N" na coluna Atendente, lista no tooltip. */
+  atendentesAdicionaisNomes: string[];
   /* Colunas opcionais da fila (o atendente escolhe quais mostrar). */
   patrimonio: string | null;
   dataPrevistaConclusao: string | null;
@@ -120,9 +122,18 @@ export interface Chamado extends ChamadoResumo {
   mensagens: ChamadoMensagem[];
   /* Pausas, da mais antiga para a mais nova (a aberta, se houver, por último). */
   pausas: ChamadoPausa[];
+  /* Atendentes incluídos pelo responsável para trabalhar junto (o responsável não entra aqui). */
+  atendentesAdicionais: AtendenteAdicionalChamado[];
   ehAtendente: boolean;
   ehDono: boolean;
   ehEmCopia: boolean;
+}
+
+/* Espelho de src/lib/chamados/chamados.ts (AtendenteAdicionalChamado). */
+export interface AtendenteAdicionalChamado {
+  usuarioId: string;
+  nome: string;
+  email: string | null;
 }
 
 /* Espelho de src/lib/chamados/chamados.ts (ChamadoPausa). */
@@ -288,7 +299,8 @@ export type EventoNotificacaoChamado =
   | "solicitante_atribuido"
   | "solicitante_removido"
   | "pausado"
-  | "retomado";
+  | "retomado"
+  | "atendente_adicionado";
 
 export interface NotificacaoEmailChamado {
   id: string;

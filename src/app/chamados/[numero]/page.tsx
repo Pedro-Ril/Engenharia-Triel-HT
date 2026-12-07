@@ -10,7 +10,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { getUsuarioAutenticado } from "@/lib/auth/autorizacao";
 import { listarAtendentesDisponiveisParaSetor } from "@/lib/chamados/atendentes";
-import { verificarAcessoChamado } from "@/lib/chamados/autorizacao-chamados";
+import { podeGerenciarAtendentesAdicionais, verificarAcessoChamado } from "@/lib/chamados/autorizacao-chamados";
 import {
   buscarChamadoPorNumero,
   listarCopiaDoChamado,
@@ -195,6 +195,7 @@ export default async function Page({ params, searchParams }: PageProps) {
       opcoesDadosSemLogin={opcoesDadosSemLogin}
       podeResponder={podeVer}
       ehAdministrador={usuario?.ehAdministrador ?? false}
+      podeGerenciarAtendentes={podeGerenciarAtendentesAdicionais(chamado, usuario)}
       copiaAtual={copiaAtual}
       temNotificacaoFalha={notificacoesComFalha.total > 0}
       breadcrumbItems={breadcrumbItems}

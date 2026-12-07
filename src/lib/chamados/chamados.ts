@@ -278,6 +278,14 @@ export interface Chamado extends ChamadoResumo {
   mensagens: ChamadoMensagem[];
   /* Pausas do chamado, da mais antiga para a mais nova (a aberta, se houver, por último). */
   pausas: ChamadoPausa[];
+  /* Atendentes que o responsável incluiu para trabalhar junto (o responsável não entra aqui). */
+  atendentesAdicionais: AtendenteAdicionalChamado[];
+}
+
+export interface AtendenteAdicionalChamado {
+  usuarioId: string;
+  nome: string;
+  email: string | null;
 }
 
 export interface ChamadoPausa {
@@ -404,6 +412,7 @@ function mapChamadoRow(row: ChamadoRow): Chamado {
     criadoPorNome: row.criado_por_nome,
     mensagens: [],
     pausas: [],
+    atendentesAdicionais: [],
   };
 }
 
@@ -655,12 +664,127 @@ export async function buscarChamadoPorNumero(numero: number): Promise<Chamado | 
   if (!row) return null;
 
   const chamado = mapChamadoRow(row);
-  [chamado.mensagens, chamado.pausas] = await Promise.all([
+  [chamado.mensagens, chamado.pausas, chamado.atendentesAdicionais] = await Promise.all([
     carregarMensagens(chamado.id),
     carregarPausas(chamado.id),
+    listarAtendentesAdicionais(chamado.id),
   ]);
 
   return chamado;
+}
+
+export async function listarAtendentesAdicionais(chamadoId: string): Promise<AtendenteAdicionalChamado[]> {
+  const pool = await getSqlServerPool();
+
+  const result = await pool
+    .request()
+    .input("chamadoId", sql.UniqueIdentifier, chamadoId)
+    .query<{ usuario_id: string; nome: string; email: string | null }>(`
+      SELECT
+        CONVERT(VARCHAR(36), a.[usuario_id]) AS [usuario_id],
+        u.[nome_exibicao] AS [nome],
+        u.[email]
+      FROM dbo.portal_chamados_atendentes_adicionais AS a
+      INNER JOIN dbo.portal_usuarios AS u ON u.[id] = a.[usuario_id]
+      INNER JOIN dbo.portal_chamados AS c ON c.[id] = a.[chamado_id]
+      WHERE a.[chamado_id] = @chamadoId
+        /* Quem é o responsável agora não aparece de novo como adicional. */
+        AND (c.[atendente_usuario_id] IS NULL OR a.[usuario_id] <> c.[atendente_usuario_id])
+      ORDER BY a.[adicionado_em];
+    `);
+
+  return result.recordset.map((row) => ({ usuarioId: row.usuario_id, nome: row.nome, email: row.email }));
+}
+
+/*
+ * Inclui um atendente adicional (quem pode e quem é elegível é checado na
+ * rota). false = já estava incluído ou é o próprio responsável. A inclusão
+ * fica registrada na conversa como mensagem de sistema.
+ */
+export async function adicionarAtendenteAdicional(params: {
+  chamadoId: string;
+  usuarioId: string;
+  usuarioNome: string;
+  autorUsuarioId: string;
+  autorNome: string;
+}): Promise<boolean> {
+  const pool = await getSqlServerPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+
+  try {
+    const request = new sql.Request(transaction);
+    request.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
+    request.input("usuarioId", sql.UniqueIdentifier, params.usuarioId);
+    request.input("autorUsuarioId", sql.UniqueIdentifier, params.autorUsuarioId);
+
+    const result = await request.query(`
+      INSERT INTO dbo.portal_chamados_atendentes_adicionais ([chamado_id], [usuario_id], [adicionado_por_usuario_id])
+      SELECT @chamadoId, @usuarioId, @autorUsuarioId
+      WHERE NOT EXISTS (
+        SELECT 1 FROM dbo.portal_chamados_atendentes_adicionais
+        WHERE [chamado_id] = @chamadoId AND [usuario_id] = @usuarioId
+      )
+      AND NOT EXISTS (
+        SELECT 1 FROM dbo.portal_chamados
+        WHERE [id] = @chamadoId AND [atendente_usuario_id] = @usuarioId
+      );
+    `);
+
+    const sucesso = (result.rowsAffected[0] ?? 0) > 0;
+
+    if (sucesso) {
+      await registrarMensagemSistema(
+        transaction,
+        params.chamadoId,
+        `${params.autorNome} incluiu ${params.usuarioNome} como atendente do chamado.`
+      );
+    }
+
+    await transaction.commit();
+    return sucesso;
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+}
+
+export async function removerAtendenteAdicional(params: {
+  chamadoId: string;
+  usuarioId: string;
+  usuarioNome: string;
+  autorNome: string;
+}): Promise<boolean> {
+  const pool = await getSqlServerPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+
+  try {
+    const request = new sql.Request(transaction);
+    request.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
+    request.input("usuarioId", sql.UniqueIdentifier, params.usuarioId);
+
+    const result = await request.query(`
+      DELETE FROM dbo.portal_chamados_atendentes_adicionais
+      WHERE [chamado_id] = @chamadoId AND [usuario_id] = @usuarioId;
+    `);
+
+    const sucesso = (result.rowsAffected[0] ?? 0) > 0;
+
+    if (sucesso) {
+      await registrarMensagemSistema(
+        transaction,
+        params.chamadoId,
+        `${params.autorNome} removeu ${params.usuarioNome} dos atendentes do chamado.`
+      );
+    }
+
+    await transaction.commit();
+    return sucesso;
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
 }
 
 async function carregarPausas(chamadoId: string): Promise<ChamadoPausa[]> {
@@ -921,6 +1045,8 @@ export interface ChamadoResumoFila extends ChamadoResumo {
    * continuam devolvendo só ChamadoResumo, sem esse campo.
    */
   temInteracaoNova: boolean;
+  /* Nomes dos atendentes adicionais (fila mostra "Responsável +N" com a lista no tooltip). */
+  atendentesAdicionaisNomes: string[];
   /* Colunas opcionais da fila (o atendente escolhe quais mostrar). */
   patrimonio: string | null;
   dataPrevistaConclusao: string | null;
@@ -929,10 +1055,16 @@ export interface ChamadoResumoFila extends ChamadoResumo {
 
 interface ChamadoFilaRow extends ChamadoRow {
   tem_interacao_nova: boolean;
+  /* Nomes separados por quebra de linha (STRING_AGG), na ordem em que foram incluídos. */
+  atendentes_adicionais: string | null;
 }
 
 function mapChamadoFilaRow(row: ChamadoFilaRow): ChamadoResumoFila {
-  return { ...mapChamadoRow(row), temInteracaoNova: row.tem_interacao_nova };
+  return {
+    ...mapChamadoRow(row),
+    temInteracaoNova: row.tem_interacao_nova,
+    atendentesAdicionaisNomes: row.atendentes_adicionais ? row.atendentes_adicionais.split("\n") : [],
+  };
 }
 
 export async function listarFilaAtendimento(
@@ -1026,7 +1158,14 @@ export async function listarFilaAtendimento(
              WHERE v.[chamado_id] = c.[id] AND v.[usuario_id] = @usuarioAtualId),
             '19000101'
           )
-      ) THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS [tem_interacao_nova]
+      ) THEN CAST(1 AS BIT) ELSE CAST(0 AS BIT) END AS [tem_interacao_nova],
+      (
+        SELECT STRING_AGG(ua.[nome_exibicao], CHAR(10)) WITHIN GROUP (ORDER BY aa.[adicionado_em])
+        FROM dbo.portal_chamados_atendentes_adicionais AS aa
+        INNER JOIN dbo.portal_usuarios AS ua ON ua.[id] = aa.[usuario_id]
+        WHERE aa.[chamado_id] = c.[id]
+          AND (c.[atendente_usuario_id] IS NULL OR aa.[usuario_id] <> c.[atendente_usuario_id])
+      ) AS [atendentes_adicionais]
     ${juncoesChamado}
     ${clausulaWhere}
     ORDER BY c.[criado_em] DESC
@@ -1458,10 +1597,14 @@ export async function atribuirAtendente(
   request.input("chamadoId", sql.UniqueIdentifier, chamadoId);
   request.input("atendenteUsuarioId", sql.UniqueIdentifier, atendenteUsuarioId);
 
+  /* Quem vira responsável deixa de ser "adicional" (não aparece duas vezes). */
   const result = await request.query(`
     UPDATE dbo.portal_chamados
     SET [atendente_usuario_id] = @atendenteUsuarioId, [atualizado_em] = SYSDATETIME()
     WHERE [id] = @chamadoId;
+
+    DELETE FROM dbo.portal_chamados_atendentes_adicionais
+    WHERE [chamado_id] = @chamadoId AND [usuario_id] = @atendenteUsuarioId;
   `);
 
   return (result.rowsAffected[0] ?? 0) > 0;
@@ -1918,6 +2061,24 @@ export async function transferirChamado(params: {
       sql.UniqueIdentifier,
       params.novoAtendenteUsuarioId
     );
+
+    /*
+     * Atendentes adicionais são do setor do chamado: mudando de setor, saem
+     * todos; no mesmo setor, só sai quem virou o responsável. Roda antes do
+     * UPDATE (depois dele o setor antigo já foi sobrescrito).
+     */
+    const limparAdicionais = new sql.Request(transaction);
+    limparAdicionais.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
+    limparAdicionais.input("novoSetorId", sql.UniqueIdentifier, params.novoSetorId);
+    limparAdicionais.input("novoAtendenteUsuarioId", sql.UniqueIdentifier, params.novoAtendenteUsuarioId);
+    await limparAdicionais.query(`
+      DELETE a
+      FROM dbo.portal_chamados_atendentes_adicionais AS a
+      INNER JOIN dbo.portal_chamados AS c ON c.[id] = a.[chamado_id]
+      WHERE a.[chamado_id] = @chamadoId
+        AND c.[status] <> 'fechado'
+        AND (c.[setor_id] <> @novoSetorId OR a.[usuario_id] = @novoAtendenteUsuarioId);
+    `);
 
     const result = await request.query(`
       UPDATE dbo.portal_chamados

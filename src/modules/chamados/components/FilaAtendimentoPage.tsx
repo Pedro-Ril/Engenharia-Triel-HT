@@ -43,6 +43,7 @@ import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Pagination } from "@/components/ui/Pagination";
 import { Stack } from "@/components/ui/Stack";
+import { Tooltip as TooltipUi } from "@/components/ui/Tooltip";
 import {
   Table,
   TableBody,
@@ -85,6 +86,36 @@ function formatarData(valorIso: string): string {
     dateStyle: "short",
     timeStyle: "short",
   });
+}
+
+/* "Responsável +N": parando o mouse (ou com foco) no +N, o tooltip lista os atendentes adicionais. */
+function AtendentesCelula({ chamado }: { chamado: ChamadoResumoFila }) {
+  const adicionais = chamado.atendentesAdicionaisNomes;
+  if (adicionais.length === 0) return <>{chamado.atendenteNome ?? "—"}</>;
+
+  return (
+    <span className={styles.atendentesCelula}>
+      {chamado.atendenteNome ?? "Sem responsável"}
+      <TooltipUi
+        content={
+          <span className={styles.atendentesTooltip}>
+            <strong>Também atendem:</strong>
+            {adicionais.map((nome) => (
+              <span key={nome}>{nome}</span>
+            ))}
+          </span>
+        }
+      >
+        <span
+          className={styles.atendentesMais}
+          tabIndex={0}
+          aria-label={`Também atendem: ${adicionais.join(", ")}`}
+        >
+          +{adicionais.length}
+        </span>
+      </TooltipUi>
+    </span>
+  );
 }
 
 const OPCOES_STATUS = [
@@ -133,7 +164,7 @@ const COLUNAS_FILA: ColunaFila[] = [
   { chave: "solicitante", rotulo: "Solicitante", padrao: true, valor: (c) => c.solicitanteNome },
   { chave: "contato", rotulo: "Contato", padrao: false, valor: (c) => c.solicitanteContato ?? "—" },
   { chave: "departamento", rotulo: "Departamento", padrao: true, valor: (c) => c.solicitanteDepartamento ?? "—" },
-  { chave: "atendente", rotulo: "Atendente", padrao: true, valor: (c) => c.atendenteNome ?? "—" },
+  { chave: "atendente", rotulo: "Atendente", padrao: true, valor: (c) => <AtendentesCelula chamado={c} /> },
   { chave: "status", rotulo: "Status", padrao: true, valor: (c) => <StatusBadge status={c.status} /> },
   {
     chave: "prioridade",

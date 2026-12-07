@@ -44,9 +44,11 @@ import {
   enviarMensagemChamado,
   excluirChamado,
   fecharChamado,
+  incluirAtendenteChamado,
   listarAtendentesDoSetor,
   marcarChamadoComoResolvido,
   reabrirChamado,
+  removerAtendenteChamado,
   removerUsuarioCopiaChamado,
   transferirChamado,
 } from "../services/chamados.service";
@@ -80,6 +82,8 @@ interface ChamadoDetalhePageProps {
   /* false quando o acesso só foi liberado por o chamado ser público (visitante sem sessão/dono/atendente) — esconde ações e resposta. */
   podeResponder: boolean;
   ehAdministrador: boolean;
+  /* Responsável pelo chamado ou administrador -- inclui/remove atendentes adicionais. */
+  podeGerenciarAtendentes: boolean;
   copiaAtual: UsuarioCopiaChamado[];
   temNotificacaoFalha: boolean;
   /* Reflete de onde a pessoa veio (Atender/Consultar/Meus chamados) -- montado em src/app/chamados/[numero]/page.tsx. */
@@ -183,6 +187,7 @@ export function ChamadoDetalhePage({
   opcoesDadosSemLogin,
   podeResponder,
   ehAdministrador,
+  podeGerenciarAtendentes,
   copiaAtual,
   temNotificacaoFalha,
   breadcrumbItems,
@@ -207,6 +212,8 @@ export function ChamadoDetalhePage({
   const [trocandoSolicitante, setTrocandoSolicitante] = useState(false);
   const [preenchendoDados, setPreenchendoDados] = useState(false);
   const [modalPausa, setModalPausa] = useState<"pausar" | "retomar" | null>(null);
+  const [salvandoAtendentes, setSalvandoAtendentes] = useState(false);
+  const [erroAtendentes, setErroAtendentes] = useState<string | null>(null);
 
   const [transferenciaAberta, setTransferenciaAberta] = useState(false);
   const [novoSetorId, setNovoSetorId] = useState("");
@@ -398,6 +405,43 @@ export function ChamadoDetalhePage({
     }
   }
 
+  async function handleIncluirAtendente(usuarioId: string) {
+    if (!usuarioId) return;
+    setErroAtendentes(null);
+    setSalvandoAtendentes(true);
+
+    try {
+      const resultado = await incluirAtendenteChamado(chamado.numero, usuarioId);
+      if (resultado.ok) {
+        router.refresh();
+      } else {
+        setErroAtendentes(resultado.message ?? "Não foi possível incluir o atendente.");
+      }
+    } catch {
+      setErroAtendentes("Não foi possível incluir o atendente. Tente novamente.");
+    } finally {
+      setSalvandoAtendentes(false);
+    }
+  }
+
+  async function handleRemoverAtendente(usuarioId: string) {
+    setErroAtendentes(null);
+    setSalvandoAtendentes(true);
+
+    try {
+      const resultado = await removerAtendenteChamado(chamado.numero, usuarioId);
+      if (resultado.ok) {
+        router.refresh();
+      } else {
+        setErroAtendentes(resultado.message ?? "Não foi possível remover o atendente.");
+      }
+    } catch {
+      setErroAtendentes("Não foi possível remover o atendente. Tente novamente.");
+    } finally {
+      setSalvandoAtendentes(false);
+    }
+  }
+
   async function handleExcluir() {
     setErro(null);
     setExcluindo(true);
@@ -431,6 +475,18 @@ export function ChamadoDetalhePage({
   const podeReabrir = ["aguardando_confirmacao", "resolvido", "fechado"].includes(chamado.status);
 
   const podeTransferir = chamado.ehAtendente && chamado.status !== "fechado";
+
+  /* Atendentes adicionais: só depois de ter responsável, fora de chamado fechado. */
+  const podeIncluirAtendentes =
+    podeGerenciarAtendentes && Boolean(chamado.atendenteUsuarioId) && chamado.status !== "fechado";
+  const idsJaAtendendo = new Set(
+    [chamado.atendenteUsuarioId, ...chamado.atendentesAdicionais.map((pessoa) => pessoa.usuarioId)]
+      .filter((id): id is string => Boolean(id))
+      .map((id) => id.toLowerCase())
+  );
+  const opcoesIncluirAtendente = atendentesDoSetor
+    .filter((atendente) => !idsJaAtendendo.has(atendente.usuarioId.toLowerCase()))
+    .map((atendente) => ({ value: atendente.usuarioId, label: atendente.usuarioNome }));
 
   /* Pausa: só atendente, a partir de aberto/em andamento; retoma de "pausado". */
   const podePausar = podeMarcarResolvido;
@@ -622,6 +678,56 @@ export function ChamadoDetalhePage({
                 />
               </Field>
             </FormGrid>
+
+            <Field
+              label="Atendentes adicionais"
+              hint={
+                podeGerenciarAtendentes
+                  ? "atendentes do setor que trabalham junto neste chamado; recebem e-mail ao entrar e nas mensagens do solicitante"
+                  : "só o atendente responsável ou um administrador inclui ou remove"
+              }
+            >
+              <Stack gap={10}>
+                {chamado.atendentesAdicionais.length > 0 ? (
+                  <div className={styles.copiaLista}>
+                    {chamado.atendentesAdicionais.map((pessoa) => (
+                      <span key={pessoa.usuarioId} className={styles.copiaChip} title={pessoa.email ?? undefined}>
+                        {pessoa.nome}
+                        {podeGerenciarAtendentes && (
+                          <button
+                            type="button"
+                            className={styles.copiaChipRemover}
+                            aria-label={`Remover ${pessoa.nome} dos atendentes`}
+                            disabled={salvandoAtendentes}
+                            onClick={() => handleRemoverAtendente(pessoa.usuarioId)}
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  !podeIncluirAtendentes && <span className={styles.textoSemValor}>Nenhum</span>
+                )}
+
+                {podeIncluirAtendentes && (
+                  <Dropdown
+                    value=""
+                    placeholder={
+                      opcoesIncluirAtendente.length > 0
+                        ? "Incluir atendente"
+                        : "Todos os atendentes do setor já estão no chamado"
+                    }
+                    disabled={salvandoAtendentes || opcoesIncluirAtendente.length === 0}
+                    options={opcoesIncluirAtendente}
+                    onValueChange={handleIncluirAtendente}
+                  />
+                )}
+
+                {erroAtendentes && <Alert variant="danger">{erroAtendentes}</Alert>}
+              </Stack>
+            </Field>
 
             <FormGrid columns={2}>
               <Field label="Previsão de conclusão">

@@ -375,6 +375,44 @@
 }
 
 /* Pessoa escolhida (abrir em nome de / trocar solicitante): nome + departamento/e-mail para conferir. */
+/* Fila: coluna Atendente com "+N" atendentes adicionais (lista no tooltip). */
+.atendentesCelula {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.atendentesMais {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-surface-muted);
+  color: var(--text-soft);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: default;
+}
+
+.atendentesMais:focus-visible {
+  outline: 2px solid var(--primary-ring);
+  outline-offset: 1px;
+}
+
+.atendentesTooltip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+
+/* "Nenhum" no lugar de uma lista vazia (ex.: atendentes adicionais, sem permissão de incluir). */
+.textoSemValor {
+  color: var(--text-muted);
+  font-size: 0.9rem;
+}
+
 /* Histórico de pausas (ChamadoDetalhePage). */
 .pausasLista {
   display: flex;
