@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, Clock3, FileSpreadsheet, FileText, Headset, Home, Inbox, Tv } from "lucide-react";
+import { BarChart3, Clock3, FileSpreadsheet, FileText, Headset, Home, Inbox, PauseCircle, Tv } from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -171,6 +171,7 @@ export function DashboardChamadosPage({
     const totalPorStatus: Record<keyof typeof STATUS_LABELS, number> = {
       aberto: dados.totais.aberto,
       em_andamento: dados.totais.emAndamento,
+      pausado: dados.totais.pausado,
       aguardando_confirmacao: dados.totais.aguardandoConfirmacao,
       resolvido: dados.totais.resolvido,
       fechado: dados.totais.fechado,
@@ -482,6 +483,10 @@ export function DashboardChamadosPage({
             <strong className={styles.tvStatValor}>{dados.totais.emAndamento}</strong>
           </div>
           <div className={styles.tvStatTile}>
+            <span className={styles.tvStatLabel}>Pausados</span>
+            <strong className={styles.tvStatValor}>{dados.totais.pausado}</strong>
+          </div>
+          <div className={styles.tvStatTile}>
             <span className={styles.tvStatLabel}>Aguardando confirmação</span>
             <strong className={styles.tvStatValor}>{dados.totais.aguardandoConfirmacao}</strong>
           </div>
@@ -686,6 +691,12 @@ export function DashboardChamadosPage({
             value={dados.totais.emAndamento}
             variant="warning"
             icon={<Clock3 />}
+          />
+          <StatCard
+            label="Pausados"
+            value={dados.totais.pausado}
+            variant="neutral"
+            icon={<PauseCircle />}
           />
           <StatCard
             label="Aguardando confirmação"

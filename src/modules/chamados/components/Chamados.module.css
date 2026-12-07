@@ -52,7 +52,7 @@
 .tvStatsRow {
   flex-shrink: 0;
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-template-columns: repeat(7, 1fr);
   gap: 14px;
 }
 
@@ -143,6 +143,8 @@
   color: var(--text-faint);
   font-size: 0.78rem;
   font-style: italic;
+  /* Pausa/retomada trazem a observação na linha de baixo. */
+  white-space: pre-line;
 }
 
 .mensagem {
@@ -373,6 +375,59 @@
 }
 
 /* Pessoa escolhida (abrir em nome de / trocar solicitante): nome + departamento/e-mail para conferir. */
+/* Histórico de pausas (ChamadoDetalhePage). */
+.pausasLista {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pausaItem {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border-soft);
+  border-radius: 10px;
+  background: var(--bg-surface-soft);
+  font-size: 0.88rem;
+  color: var(--text);
+}
+
+.pausaItemAberta {
+  border-color: var(--neutral-border);
+  background: var(--neutral-bg);
+}
+
+.pausaTopo {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+}
+
+.pausaDuracao {
+  color: var(--text-soft);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.pausaDetalhe {
+  margin: 0;
+  color: var(--text-soft);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.pausaTotal {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
 .pessoaEscolhida {
   display: flex;
   align-items: center;

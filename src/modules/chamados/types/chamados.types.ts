@@ -1,6 +1,7 @@
 export type StatusChamado =
   | "aberto"
   | "em_andamento"
+  | "pausado"
   | "aguardando_confirmacao"
   | "resolvido"
   | "fechado";
@@ -117,9 +118,24 @@ export interface Chamado extends ChamadoResumo {
   /* Nome cadastrado da empresa (o `empresa` é o código); sem cadastro, o próprio código. */
   empresaNome: string | null;
   mensagens: ChamadoMensagem[];
+  /* Pausas, da mais antiga para a mais nova (a aberta, se houver, por último). */
+  pausas: ChamadoPausa[];
   ehAtendente: boolean;
   ehDono: boolean;
   ehEmCopia: boolean;
+}
+
+/* Espelho de src/lib/chamados/chamados.ts (ChamadoPausa). */
+export interface ChamadoPausa {
+  id: string;
+  pausadoEm: string;
+  pausadoPorNome: string;
+  motivo: string;
+  retomadoEm: string | null;
+  retomadoPorNome: string | null;
+  observacaoRetomada: string | null;
+  /* Até a retomada; pausa ainda aberta conta até agora. */
+  minutos: number;
 }
 
 export interface UsuarioCopiaChamado {
@@ -148,6 +164,7 @@ export interface TotaisPorStatus {
   total: number;
   aberto: number;
   emAndamento: number;
+  pausado: number;
   aguardandoConfirmacao: number;
   resolvido: number;
   fechado: number;
@@ -269,7 +286,9 @@ export type EventoNotificacaoChamado =
   | "adicionado_copia"
   | "aberto_atendente"
   | "solicitante_atribuido"
-  | "solicitante_removido";
+  | "solicitante_removido"
+  | "pausado"
+  | "retomado";
 
 export interface NotificacaoEmailChamado {
   id: string;

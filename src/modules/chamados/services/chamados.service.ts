@@ -197,6 +197,26 @@ export function fecharChamado(numero: number, nome?: string | null) {
   return postAcaoChamado(numero, "fechar", nome);
 }
 
+/* Pausa: observação obrigatória (vai para o histórico e para o e-mail do solicitante). */
+export async function pausarChamado(numero: number, motivo: string): Promise<ApiEnvelope<Chamado>> {
+  const response = await fetch(`/api/chamados/${numero}/pausar`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ motivo }),
+  });
+  return parseResponse(response);
+}
+
+/* Retomada: observação opcional. */
+export async function retomarChamado(numero: number, observacao: string): Promise<ApiEnvelope<Chamado>> {
+  const response = await fetch(`/api/chamados/${numero}/retomar`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ observacao }),
+  });
+  return parseResponse(response);
+}
+
 export async function transferirChamado(
   numero: number,
   dados: { setorId: string; atendenteUsuarioId: string | null }

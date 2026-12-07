@@ -7,6 +7,7 @@ const STATUS_CONFIG: Record<
 > = {
   aberto: { label: "Aberto", variant: "info" },
   em_andamento: { label: "Em andamento", variant: "warning" },
+  pausado: { label: "Pausado", variant: "neutral" },
   aguardando_confirmacao: { label: "Aguardando confirmação", variant: "warning" },
   resolvido: { label: "Resolvido", variant: "success" },
   fechado: { label: "Fechado", variant: "neutral" },

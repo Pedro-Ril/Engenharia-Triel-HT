@@ -22,6 +22,8 @@ const EVENTOS_VALIDOS: EventoNotificacaoChamado[] = [
   "aberto_atendente",
   "solicitante_atribuido",
   "solicitante_removido",
+  "pausado",
+  "retomado",
 ];
 
 async function handleGET(request: Request) {

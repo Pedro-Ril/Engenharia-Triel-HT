@@ -10,10 +10,14 @@
  * de texto (ver COR_TEXTO_GRAFICO).
  */
 
-/* Ordem do status no fluxo; fechado é o cinza neutro de propósito (encerrado). */
+/*
+ * Ordem do status no fluxo; fechado é o cinza neutro de propósito (encerrado).
+ * Pausado (rosa) fica entre laranja e roxo -- validado contra os dois vizinhos.
+ */
 export const CORES_STATUS: Record<string, string> = {
   aberto: "#257de0",
   em_andamento: "#f47230",
+  pausado: "#e24d8b",
   aguardando_confirmacao: "#6a4ce2",
   resolvido: "#00a888",
   fechado: "#5b6472",

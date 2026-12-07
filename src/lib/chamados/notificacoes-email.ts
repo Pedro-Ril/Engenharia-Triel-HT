@@ -33,7 +33,10 @@ export type EventoNotificacaoChamado =
   | "aberto_atendente"
   /* Troca/vínculo do solicitante: à pessoa que passou a ter o chamado e à que deixou de ter. Ver notificarTrocaSolicitante. */
   | "solicitante_atribuido"
-  | "solicitante_removido";
+  | "solicitante_removido"
+  /* Pausa e retomada, ao solicitante -- com a observação digitada pelo atendente (ver pausarChamado/retomarChamado). */
+  | "pausado"
+  | "retomado";
 
 export interface NotificacaoEmailChamado {
   id: string;
@@ -83,7 +86,7 @@ interface NotificarSolicitanteParams {
   evento: EventoNotificacaoChamado;
   origem: string;
   autorNome?: string | null;
-  /* Só faz sentido pra evento "nova_resposta" -- ver montarBlocoIteracao. */
+  /* "nova_resposta": a mensagem escrita; "pausado"/"retomado": a observação da pausa/retomada. */
   mensagem?: MensagemNotificacao;
   anexos?: AnexoNotificacao[];
 }
@@ -283,6 +286,50 @@ function montarConteudo(
           ${montarLinkEmailHtml(link)}
         `,
         corpoTexto: `Olá, ${chamado.solicitanteNome}!\n\n${autorNome} reabriu seu chamado ${referencia}. O atendimento continua.\n\n${link}`,
+      };
+
+    case "pausado":
+      return {
+        assunto: `Chamado #${chamado.numero} pausado — Portal Triel-HT`,
+        corpoHtml: `
+          <p style="margin: 0 0 18px; font-size: 16px;">Olá, <strong>${chamado.solicitanteNome}</strong>!</p>
+          <p style="margin: 0 0 18px;">
+            <strong>${autorNome}</strong> pausou o atendimento do seu chamado <strong>${referencia}</strong>.
+            Observação:
+          </p>
+          ${montarBlocoIteracaoHtml(mensagem, undefined, origem, "")}
+          <p style="margin: 0 0 18px; font-size: 13px; color: #6b7280;">
+            Você será avisado por e-mail quando o atendimento for retomado.
+          </p>
+          ${montarBotaoEmailHtml(botaoTexto, link)}
+          ${montarLinkEmailHtml(link)}
+        `,
+        corpoTexto: `Olá, ${chamado.solicitanteNome}!
+
+${autorNome} pausou o atendimento do seu chamado ${referencia}. Observação:${montarBlocoIteracaoTexto(mensagem, undefined)}
+
+Você será avisado por e-mail quando o atendimento for retomado.
+
+${link}`,
+      };
+
+    case "retomado":
+      return {
+        assunto: `Chamado #${chamado.numero} retomado — Portal Triel-HT`,
+        corpoHtml: `
+          <p style="margin: 0 0 18px; font-size: 16px;">Olá, <strong>${chamado.solicitanteNome}</strong>!</p>
+          <p style="margin: 0 0 18px;">
+            <strong>${autorNome}</strong> retomou o atendimento do seu chamado <strong>${referencia}</strong>.${mensagem?.texto ? " Observação:" : ""}
+          </p>
+          ${montarBlocoIteracaoHtml(mensagem, undefined, origem, "")}
+          ${montarBotaoEmailHtml(botaoTexto, link)}
+          ${montarLinkEmailHtml(link)}
+        `,
+        corpoTexto: `Olá, ${chamado.solicitanteNome}!
+
+${autorNome} retomou o atendimento do seu chamado ${referencia}.${mensagem?.texto ? ` Observação:${montarBlocoIteracaoTexto(mensagem, undefined)}` : ""}
+
+${link}`,
       };
 
     case "fechado":

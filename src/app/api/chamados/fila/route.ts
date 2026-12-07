@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 const statusValidos: StatusChamado[] = [
   "aberto",
   "em_andamento",
+  "pausado",
   "aguardando_confirmacao",
   "resolvido",
   "fechado",

@@ -2,7 +2,7 @@ import "server-only";
 
 import { getSqlServerPool, sql } from "@/lib/database/sql-server";
 
-import { SQL_EMPRESA_DO_CHAMADO, rotularUnidades } from "./chamados";
+import { SQL_EMPRESA_DO_CHAMADO, SQL_TEMPO_PAUSADO, rotularUnidades } from "./chamados";
 import type { PrioridadeChamado } from "./chamados";
 
 export interface FiltrosDashboard {
@@ -22,6 +22,7 @@ export interface TotaisPorStatus {
   total: number;
   aberto: number;
   emAndamento: number;
+  pausado: number;
   aguardandoConfirmacao: number;
   resolvido: number;
   fechado: number;
@@ -327,6 +328,7 @@ export async function buscarEstatisticasChamados(
           total: number;
           aberto: number;
           em_andamento: number;
+          pausado: number;
           aguardando_confirmacao: number;
           resolvido: number;
           fechado: number;
@@ -335,6 +337,7 @@ export async function buscarEstatisticasChamados(
             COUNT(*) AS [total],
             SUM(CASE WHEN c.[status] = 'aberto' THEN 1 ELSE 0 END) AS [aberto],
             SUM(CASE WHEN c.[status] = 'em_andamento' THEN 1 ELSE 0 END) AS [em_andamento],
+            SUM(CASE WHEN c.[status] = 'pausado' THEN 1 ELSE 0 END) AS [pausado],
             SUM(CASE WHEN c.[status] = 'aguardando_confirmacao' THEN 1 ELSE 0 END) AS [aguardando_confirmacao],
             SUM(CASE WHEN c.[status] = 'resolvido' THEN 1 ELSE 0 END) AS [resolvido],
             SUM(CASE WHEN c.[status] = 'fechado' THEN 1 ELSE 0 END) AS [fechado]
@@ -345,8 +348,10 @@ export async function buscarEstatisticasChamados(
       (async () => {
         const request = await criarRequestFiltrado(inputs);
         return request.query<{ horas_media: number | null }>(`
-          SELECT AVG(CAST(DATEDIFF(MINUTE, c.[criado_em], c.[resolvido_em]) AS FLOAT)) / 60.0 AS [horas_media]
+          /* Tempo pausado não conta (ver SQL_TEMPO_PAUSADO). */
+          SELECT AVG(CAST(DATEDIFF(MINUTE, c.[criado_em], c.[resolvido_em]) - pausa.[minutos] AS FLOAT)) / 60.0 AS [horas_media]
           FROM dbo.portal_chamados AS c
+          ${SQL_TEMPO_PAUSADO}
           ${clausulaWhere ? `${clausulaWhere} AND` : "WHERE"} c.[resolvido_em] IS NOT NULL;
         `);
       })(),
@@ -469,6 +474,7 @@ export async function buscarEstatisticasChamados(
       total: totaisRow?.total ?? 0,
       aberto: totaisRow?.aberto ?? 0,
       emAndamento: totaisRow?.em_andamento ?? 0,
+      pausado: totaisRow?.pausado ?? 0,
       aguardandoConfirmacao: totaisRow?.aguardando_confirmacao ?? 0,
       resolvido: totaisRow?.resolvido ?? 0,
       fechado: totaisRow?.fechado ?? 0,

@@ -51,6 +51,7 @@ export interface FiltroAplicado {
 const COR_STATUS: Record<StatusChamado, CorRgb> = {
   aberto: [29, 78, 216],
   em_andamento: [154, 52, 18],
+  pausado: [157, 23, 77],
   aguardando_confirmacao: [180, 83, 9],
   resolvido: [22, 101, 52],
   fechado: [75, 85, 99],
@@ -63,7 +64,7 @@ const COR_PRIORIDADE: Record<PrioridadeChamado, CorRgb> = {
   urgente: [183, 28, 28],
 };
 
-const ORDEM_STATUS: StatusChamado[] = ["aberto", "em_andamento", "aguardando_confirmacao", "resolvido", "fechado"];
+const ORDEM_STATUS: StatusChamado[] = ["aberto", "em_andamento", "pausado", "aguardando_confirmacao", "resolvido", "fechado"];
 const ORDEM_PRIORIDADE: PrioridadeChamado[] = ["urgente", "alta", "media", "baixa"];
 
 interface ItemGrafico {
@@ -280,6 +281,7 @@ function desenharPaginaGerencial(
     ["Total", String(dados.totais.total), COR_PRIMARIA],
     ["Abertos", String(dados.totais.aberto), COR_STATUS.aberto],
     ["Em andamento", String(dados.totais.emAndamento), COR_STATUS.em_andamento],
+    ["Pausados", String(dados.totais.pausado), COR_STATUS.pausado],
     ["Aguardando confirmação", String(dados.totais.aguardandoConfirmacao), COR_STATUS.aguardando_confirmacao],
     ["Resolvidos", String(dados.totais.resolvido), COR_STATUS.resolvido],
     ["Fechados", String(totalFechados), COR_STATUS.fechado],
@@ -306,6 +308,7 @@ function desenharPaginaGerencial(
   const totaisStatus: Record<StatusChamado, number> = {
     aberto: dados.totais.aberto,
     em_andamento: dados.totais.emAndamento,
+    pausado: dados.totais.pausado,
     aguardando_confirmacao: dados.totais.aguardandoConfirmacao,
     resolvido: dados.totais.resolvido,
     fechado: dados.totais.fechado,
@@ -507,6 +510,7 @@ export function exportarDashboardExcel(
     ["Total", dados.totais.total],
     ["Abertos", dados.totais.aberto],
     ["Em andamento", dados.totais.emAndamento],
+    ["Pausados", dados.totais.pausado],
     ["Aguardando confirmação", dados.totais.aguardandoConfirmacao],
     ["Resolvidos", dados.totais.resolvido],
     ["Fechados", dados.totais.fechado],
@@ -522,6 +526,7 @@ export function exportarDashboardExcel(
       total: {
         aberto: dados.totais.aberto,
         em_andamento: dados.totais.emAndamento,
+        pausado: dados.totais.pausado,
         aguardando_confirmacao: dados.totais.aguardandoConfirmacao,
         resolvido: dados.totais.resolvido,
         fechado: dados.totais.fechado,

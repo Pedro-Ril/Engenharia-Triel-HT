@@ -34,6 +34,7 @@ const MODULO = "Chamados";
 export const STATUS_TEXTO: Record<StatusChamado, string> = {
   aberto: "Aberto",
   em_andamento: "Em andamento",
+  pausado: "Pausado",
   aguardando_confirmacao: "Aguardando confirmação",
   resolvido: "Resolvido",
   fechado: "Fechado",
@@ -50,6 +51,7 @@ export const PRIORIDADE_TEXTO: Record<PrioridadeChamado, string> = {
 export const SELO_STATUS: Record<StatusChamado, SeloPdf> = {
   aberto: { texto: "Aberto", fundo: [239, 246, 255], cor: [29, 78, 216] },
   em_andamento: { texto: "Em andamento", fundo: [255, 247, 237], cor: [154, 52, 18] },
+  pausado: { texto: "Pausado", fundo: [253, 242, 248], cor: [157, 23, 77] },
   aguardando_confirmacao: { texto: "Aguardando confirmação", fundo: [255, 251, 235], cor: [180, 83, 9] },
   resolvido: { texto: "Resolvido", fundo: [236, 253, 243], cor: [22, 101, 52] },
   fechado: { texto: "Fechado", fundo: [243, 244, 246], cor: [75, 85, 99] },

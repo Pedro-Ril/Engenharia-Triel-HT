@@ -40,6 +40,8 @@ const EVENTO_LABELS: Record<EventoNotificacaoChamado, string> = {
   aberto_atendente: "Aberto (pros atendentes do setor)",
   solicitante_atribuido: "Solicitante trocado (pessoa nova)",
   solicitante_removido: "Solicitante trocado (pessoa anterior)",
+  pausado: "Chamado pausado",
+  retomado: "Chamado retomado",
 };
 
 const OPCOES_EVENTO = [

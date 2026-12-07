@@ -7,6 +7,8 @@ import {
   Building2,
   CheckCircle2,
   Lock,
+  PauseCircle,
+  PlayCircle,
   RotateCcw,
   Trash2,
   UserCheck,
@@ -61,6 +63,7 @@ import { LIMITE_TEXTO_MENSAGEM, mensagemVazia, useImagensColadas } from "../util
 import { PrioridadeBadge, PRIORIDADE_LABELS, StatusBadge } from "./ChamadoBadges";
 import styles from "./Chamados.module.css";
 import { ExportarChamadoAcoes } from "./ExportarChamadoAcoes";
+import { PausaChamadoModal } from "./PausaChamadoModal";
 import { PreencherDadosSolicitanteModal } from "./PreencherDadosSolicitanteModal";
 import { TrocarSolicitanteModal } from "./TrocarSolicitanteModal";
 import { UsuarioAutocomplete } from "./UsuarioAutocomplete";
@@ -88,6 +91,19 @@ function formatarData(valorIso: string): string {
     dateStyle: "short",
     timeStyle: "short",
   });
+}
+
+/* "45 min", "3h 20min", "2d 4h". */
+function formatarDuracao(minutos: number): string {
+  if (minutos < 60) return `${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) {
+    const resto = minutos % 60;
+    return resto ? `${horas}h ${resto}min` : `${horas}h`;
+  }
+  const dias = Math.floor(horas / 24);
+  const restoHoras = horas % 24;
+  return restoHoras ? `${dias}d ${restoHoras}h` : `${dias}d`;
 }
 
 function anexoHref(anexoId: string, nomeConfirmado: string | null): string {
@@ -190,6 +206,7 @@ export function ChamadoDetalhePage({
   const [excluindo, setExcluindo] = useState(false);
   const [trocandoSolicitante, setTrocandoSolicitante] = useState(false);
   const [preenchendoDados, setPreenchendoDados] = useState(false);
+  const [modalPausa, setModalPausa] = useState<"pausar" | "retomar" | null>(null);
 
   const [transferenciaAberta, setTransferenciaAberta] = useState(false);
   const [novoSetorId, setNovoSetorId] = useState("");
@@ -415,6 +432,13 @@ export function ChamadoDetalhePage({
 
   const podeTransferir = chamado.ehAtendente && chamado.status !== "fechado";
 
+  /* Pausa: só atendente, a partir de aberto/em andamento; retoma de "pausado". */
+  const podePausar = podeMarcarResolvido;
+  const pausado = chamado.status === "pausado";
+  const podeRetomar = chamado.ehAtendente && pausado;
+  const pausaAtual = pausado ? chamado.pausas.find((pausa) => !pausa.retomadoEm) ?? null : null;
+  const minutosPausadoTotal = chamado.pausas.reduce((soma, pausa) => soma + pausa.minutos, 0);
+
   /*
    * Botões de fluxo (aceitar, resolver, reabrir...) do card "Ações": mesma
    * regra de antes -- o card agora aparece sempre por causa do "Exportar".
@@ -476,6 +500,13 @@ export function ChamadoDetalhePage({
         </Alert>
       )}
 
+      {pausaAtual && (
+        <Alert variant="info" title="Chamado pausado">
+          Pausado por {pausaAtual.pausadoPorNome} em {formatarData(pausaAtual.pausadoEm)} — o tempo do
+          chamado não corre enquanto estiver pausado. Observação: {pausaAtual.motivo}
+        </Alert>
+      )}
+
       {/* Sempre aparece: "Exportar" vale para qualquer pessoa que vê o chamado. */}
       <Card title="Ações">
         <Stack direction="row" gap={10} wrap>
@@ -497,6 +528,20 @@ export function ChamadoDetalhePage({
             >
               <CheckCircle2 size={16} />
               Marcar como resolvido
+            </Button>
+          )}
+
+          {acoesDeFluxo && podePausar && (
+            <Button variant="secondary" onClick={() => setModalPausa("pausar")}>
+              <PauseCircle size={16} />
+              Pausar chamado
+            </Button>
+          )}
+
+          {acoesDeFluxo && podeRetomar && (
+            <Button onClick={() => setModalPausa("retomar")}>
+              <PlayCircle size={16} />
+              Retomar chamado
             </Button>
           )}
 
@@ -726,6 +771,45 @@ export function ChamadoDetalhePage({
         </Card>
       )}
 
+      {chamado.pausas.length > 0 && (
+        <Card
+          title="Pausas"
+          description="Tempo em que o chamado ficou parado — não conta no tempo do chamado."
+        >
+          <Stack gap={12}>
+            <ul className={styles.pausasLista}>
+              {chamado.pausas.map((pausa) => (
+                <li
+                  key={pausa.id}
+                  className={[styles.pausaItem, pausa.retomadoEm ? "" : styles.pausaItemAberta]
+                    .filter(Boolean)
+                    .join(" ")}
+                >
+                  <div className={styles.pausaTopo}>
+                    <span>
+                      Pausado por <strong>{pausa.pausadoPorNome}</strong> em {formatarData(pausa.pausadoEm)}
+                    </span>
+                    <span className={styles.pausaDuracao}>
+                      {pausa.retomadoEm ? formatarDuracao(pausa.minutos) : `em pausa há ${formatarDuracao(pausa.minutos)}`}
+                    </span>
+                  </div>
+                  <p className={styles.pausaDetalhe}>Observação: {pausa.motivo}</p>
+                  {pausa.retomadoEm && (
+                    <p className={styles.pausaDetalhe}>
+                      Retomado por {pausa.retomadoPorNome ?? "—"} em {formatarData(pausa.retomadoEm)}
+                      {pausa.observacaoRetomada ? `\nObservação: ${pausa.observacaoRetomada}` : ""}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className={styles.pausaTotal}>
+              Total pausado: {formatarDuracao(minutosPausadoTotal)}
+            </p>
+          </Stack>
+        </Card>
+      )}
+
       <Card title="Conversa">
         <Stack gap={20}>
           <div className={styles.mensagensLista}>
@@ -791,6 +875,15 @@ export function ChamadoDetalhePage({
             </Alert>
           ) : (
             <>
+              {/* Pausado não bloqueia a conversa -- responder não retoma nem faz o tempo voltar a correr. */}
+              {pausado && (
+                <Alert variant="info">
+                  {chamado.ehAtendente
+                    ? 'Este chamado está pausado. Responder não retoma o chamado — o tempo continua parado até alguém clicar em "Retomar chamado".'
+                    : "Este chamado está pausado pelo atendimento. Você pode continuar enviando mensagens normalmente."}
+                </Alert>
+              )}
+
               <Field
                 label="Responder"
                 hint={`${textoVisivel.trim().length}/${LIMITE_TEXTO_MENSAGEM} caracteres · dá para colar prints (Ctrl+V) e tabelas do Excel`}
@@ -888,6 +981,17 @@ export function ChamadoDetalhePage({
           }}
         />
       )}
+
+      <PausaChamadoModal
+        open={modalPausa !== null}
+        numero={chamado.numero}
+        modo={modalPausa ?? "pausar"}
+        onClose={() => setModalPausa(null)}
+        onConcluido={() => {
+          setModalPausa(null);
+          router.refresh();
+        }}
+      />
 
       <Modal
         open={transferenciaAberta}

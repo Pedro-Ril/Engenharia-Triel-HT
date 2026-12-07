@@ -2,7 +2,7 @@ import "server-only";
 
 import { getSqlServerPool, sql } from "@/lib/database/sql-server";
 
-import type { PrioridadeChamado, StatusChamado } from "./chamados";
+import { SQL_TEMPO_PAUSADO, type PrioridadeChamado, type StatusChamado } from "./chamados";
 import { encontrarSetorDaUrl, type SetorParaUrl } from "./setor-url-tv";
 
 /*
@@ -11,11 +11,13 @@ import { encontrarSetorDaUrl, type SetorParaUrl } from "./setor-url-tv";
  * de Equipamentos Usados). Por isso aqui não há escopo por usuário: todos
  * os setores, ou um só via ?setor= na URL.
  *
- * "Em aberto" = trabalho do time: status aberto ou em andamento.
+ * "Em aberto" = trabalho do time: status aberto, em andamento ou pausado
+ * (pausado continua pendente com o time, só não corre o tempo).
  * Aguardando confirmação está com o solicitante -- entra só no indicador.
+ * Tempo do chamado (minutos aberto, tempo médio) desconta o tempo pausado.
  */
 
-const STATUS_EM_ABERTO = "c.[status] IN ('aberto', 'em_andamento')";
+const STATUS_EM_ABERTO = "c.[status] IN ('aberto', 'em_andamento', 'pausado')";
 const DIAS_GRAFICO = 30;
 const LIMITE_TABELA = 200;
 
@@ -106,7 +108,7 @@ const colunasChamadoTv = `
   c.[status],
   c.[prioridade],
   CONVERT(VARCHAR(33), c.[criado_em], 126) AS [criado_em],
-  DATEDIFF(MINUTE, c.[criado_em], SYSDATETIME()) AS [minutos_aberto]
+  DATEDIFF(MINUTE, c.[criado_em], SYSDATETIME()) - pausa.[minutos] AS [minutos_aberto]
 `;
 
 const juncoesChamadoTv = `
@@ -114,6 +116,7 @@ const juncoesChamadoTv = `
   INNER JOIN dbo.portal_setores AS s ON s.[id] = c.[setor_id]
   LEFT JOIN dbo.portal_chamados_categorias AS cat ON cat.[id] = c.[categoria_id]
   LEFT JOIN dbo.portal_usuarios AS atendente ON atendente.[id] = c.[atendente_usuario_id]
+  ${SQL_TEMPO_PAUSADO}
 `;
 
 /* Urgente primeiro -- usado no ORDER BY da tabela. */
@@ -184,9 +187,10 @@ export async function obterPainelTvChamados(setorId: string | null): Promise<Pai
         SUM(CASE WHEN CAST(c.[criado_em] AS DATE) = CAST(SYSDATETIME() AS DATE) THEN 1 ELSE 0 END) AS [abertos_hoje],
         SUM(CASE WHEN CAST(c.[resolvido_em] AS DATE) = CAST(SYSDATETIME() AS DATE) THEN 1 ELSE 0 END) AS [resolvidos_hoje],
         AVG(CASE WHEN c.[resolvido_em] >= DATEADD(DAY, -@dias, SYSDATETIME())
-                 THEN CAST(DATEDIFF(MINUTE, c.[criado_em], c.[resolvido_em]) AS FLOAT) END) / 60.0 AS [horas_media],
+                 THEN CAST(DATEDIFF(MINUTE, c.[criado_em], c.[resolvido_em]) - pausa.[minutos] AS FLOAT) END) / 60.0 AS [horas_media],
         CONVERT(VARCHAR(10), SYSDATETIME(), 23) AS [hoje]
       FROM dbo.portal_chamados AS c
+      ${SQL_TEMPO_PAUSADO}
       WHERE 1 = 1 ${filtroSetor};
     `),
     consultar<{ dia: string; abertos: number; resolvidos: number }>(`

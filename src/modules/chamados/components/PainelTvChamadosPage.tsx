@@ -70,6 +70,7 @@ const COR_PRIORIDADE: Record<PrioridadeChamado, string> = {
 const COR_STATUS: Record<StatusChamado, string> = {
   aberto: "#2563eb",
   em_andamento: "#ea580c",
+  pausado: "#e24d8b",
   aguardando_confirmacao: "#d97706",
   resolvido: "#16a34a",
   fechado: "#64748b",

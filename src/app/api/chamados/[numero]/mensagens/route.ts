@@ -82,6 +82,11 @@ async function handlePOST(request: Request, context: RouteContext) {
       );
     }
 
+    /*
+     * Chamado pausado continua aceitando mensagens (decisão do negócio): a
+     * conversa segue normal e não retoma o chamado -- só "Retomar chamado"
+     * fecha a pausa (ver retomarChamado).
+     */
     const recebida = await lerMensagemFormData(formData, "texto", "mensagem");
     const interno = ehAtendente && formData.get("interno") === "true";
     const anexos = await parseAnexosFormData(formData, "anexos");

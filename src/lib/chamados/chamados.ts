@@ -8,9 +8,26 @@ import { limparHtmlMensagem } from "./mensagem-html";
 export type StatusChamado =
   | "aberto"
   | "em_andamento"
+  | "pausado"
   | "aguardando_confirmacao"
   | "resolvido"
   | "fechado";
+
+/* Limite da observação da pausa/retomada (coluna NVARCHAR(1000)). */
+export const LIMITE_OBSERVACAO_PAUSA = 1000;
+
+/*
+ * Minutos que o chamado `c` passou pausado (pausas encerradas + a aberta até
+ * agora). Entra depois do FROM/JOINs e antes do WHERE; use
+ * `pausa.[minutos]` (nunca NULL) para descontar do tempo do chamado.
+ */
+export const SQL_TEMPO_PAUSADO = `
+  OUTER APPLY (
+    SELECT ISNULL(SUM(CAST(DATEDIFF(SECOND, p.[pausado_em], ISNULL(p.[retomado_em], SYSDATETIME())) AS BIGINT)), 0) / 60 AS [minutos]
+    FROM dbo.portal_chamados_pausas AS p
+    WHERE p.[chamado_id] = c.[id]
+  ) AS pausa
+`;
 export type PrioridadeChamado = "baixa" | "media" | "alta" | "urgente";
 export type AutorTipoMensagem = "solicitante" | "atendente" | "sistema";
 /* 'texto' = texto puro (mensagens antigas e de sistema); 'html' = HTML já limpo (ver mensagem-html.ts). */
@@ -259,6 +276,20 @@ export interface Chamado extends ChamadoResumo {
   /* Nome cadastrado da empresa do chamado (Administração → Empresas); sem cadastro, o próprio código. */
   empresaNome: string | null;
   mensagens: ChamadoMensagem[];
+  /* Pausas do chamado, da mais antiga para a mais nova (a aberta, se houver, por último). */
+  pausas: ChamadoPausa[];
+}
+
+export interface ChamadoPausa {
+  id: string;
+  pausadoEm: string;
+  pausadoPorNome: string;
+  motivo: string;
+  retomadoEm: string | null;
+  retomadoPorNome: string | null;
+  observacaoRetomada: string | null;
+  /* Até a retomada; pausa ainda aberta conta até agora. */
+  minutos: number;
 }
 
 export interface NovoAnexo {
@@ -372,6 +403,7 @@ function mapChamadoRow(row: ChamadoRow): Chamado {
     criadoPorUsuarioId: row.criado_por_usuario_id,
     criadoPorNome: row.criado_por_nome,
     mensagens: [],
+    pausas: [],
   };
 }
 
@@ -623,9 +655,54 @@ export async function buscarChamadoPorNumero(numero: number): Promise<Chamado | 
   if (!row) return null;
 
   const chamado = mapChamadoRow(row);
-  chamado.mensagens = await carregarMensagens(chamado.id);
+  [chamado.mensagens, chamado.pausas] = await Promise.all([
+    carregarMensagens(chamado.id),
+    carregarPausas(chamado.id),
+  ]);
 
   return chamado;
+}
+
+async function carregarPausas(chamadoId: string): Promise<ChamadoPausa[]> {
+  const pool = await getSqlServerPool();
+
+  const result = await pool
+    .request()
+    .input("chamadoId", sql.UniqueIdentifier, chamadoId)
+    .query<{
+      id: string;
+      pausado_em: string;
+      pausado_por_nome: string;
+      motivo: string;
+      retomado_em: string | null;
+      retomado_por_nome: string | null;
+      observacao_retomada: string | null;
+      minutos: number;
+    }>(`
+      SELECT
+        CONVERT(VARCHAR(36), [id]) AS [id],
+        CONVERT(VARCHAR(33), [pausado_em], 126) AS [pausado_em],
+        [pausado_por_nome],
+        [motivo],
+        CONVERT(VARCHAR(33), [retomado_em], 126) AS [retomado_em],
+        [retomado_por_nome],
+        [observacao_retomada],
+        CAST(DATEDIFF(SECOND, [pausado_em], ISNULL([retomado_em], SYSDATETIME())) / 60 AS INT) AS [minutos]
+      FROM dbo.portal_chamados_pausas
+      WHERE [chamado_id] = @chamadoId
+      ORDER BY [pausado_em];
+    `);
+
+  return result.recordset.map((row) => ({
+    id: row.id,
+    pausadoEm: row.pausado_em,
+    pausadoPorNome: row.pausado_por_nome,
+    motivo: row.motivo,
+    retomadoEm: row.retomado_em,
+    retomadoPorNome: row.retomado_por_nome,
+    observacaoRetomada: row.observacao_retomada,
+    minutos: Math.max(0, row.minutos),
+  }));
 }
 
 export interface ContextoAcessoAnexo {
@@ -1566,6 +1643,143 @@ export async function marcarComoResolvidoPendente(
         transaction,
         chamadoId,
         `${atendenteNome} marcou o chamado como resolvido. Aguardando confirmação do solicitante.`
+      );
+    }
+
+    await transaction.commit();
+    return sucesso;
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+}
+
+/* "45 min", "3h 20min", "2d 4h" -- usado na mensagem de sistema da retomada. */
+export function descreverDuracaoMinutos(minutos: number): string {
+  if (minutos < 60) return `${minutos} min`;
+  const horas = Math.floor(minutos / 60);
+  if (horas < 24) {
+    const resto = minutos % 60;
+    return resto ? `${horas}h ${resto}min` : `${horas}h`;
+  }
+  const dias = Math.floor(horas / 24);
+  const restoHoras = horas % 24;
+  return restoHoras ? `${dias}d ${restoHoras}h` : `${dias}d`;
+}
+
+/*
+ * Pausa: aberto/em_andamento -> pausado, com observação obrigatória. Grava a
+ * pausa (quem, quando, por quê) em portal_chamados_pausas e uma mensagem de
+ * sistema na conversa. Como em marcarComoResolvidoPendente, quem pausa um
+ * chamado ainda sem atendente fica com ele -- pausa sem responsável não
+ * teria quem retomar. O tempo pausado sai do tempo do chamado (SQL_TEMPO_PAUSADO).
+ */
+export async function pausarChamado(params: {
+  chamadoId: string;
+  usuarioId: string;
+  usuarioNome: string;
+  motivo: string;
+}): Promise<boolean> {
+  const pool = await getSqlServerPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+
+  try {
+    const request = new sql.Request(transaction);
+    request.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
+    request.input("usuarioId", sql.UniqueIdentifier, params.usuarioId);
+
+    const result = await request.query(`
+      UPDATE dbo.portal_chamados
+      SET
+        [status] = 'pausado',
+        [atendente_usuario_id] = ISNULL([atendente_usuario_id], @usuarioId),
+        [atualizado_em] = SYSDATETIME()
+      WHERE [id] = @chamadoId
+        AND [status] IN ('aberto', 'em_andamento');
+    `);
+
+    const sucesso = (result.rowsAffected[0] ?? 0) > 0;
+
+    if (sucesso) {
+      const pausa = new sql.Request(transaction);
+      pausa.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
+      pausa.input("usuarioId", sql.UniqueIdentifier, params.usuarioId);
+      pausa.input("usuarioNome", sql.NVarChar(200), params.usuarioNome);
+      pausa.input("motivo", sql.NVarChar(LIMITE_OBSERVACAO_PAUSA), params.motivo);
+
+      await pausa.query(`
+        INSERT INTO dbo.portal_chamados_pausas
+          ([chamado_id], [pausado_por_usuario_id], [pausado_por_nome], [motivo])
+        VALUES (@chamadoId, @usuarioId, @usuarioNome, @motivo);
+      `);
+
+      await registrarMensagemSistema(
+        transaction,
+        params.chamadoId,
+        `${params.usuarioNome} pausou o chamado.\nMotivo: ${params.motivo}`
+      );
+    }
+
+    await transaction.commit();
+    return sucesso;
+  } catch (error) {
+    await transaction.rollback();
+    throw error;
+  }
+}
+
+/* Retomada: pausado -> em_andamento. Fecha a pausa aberta com quem/quando e a observação (opcional). */
+export async function retomarChamado(params: {
+  chamadoId: string;
+  usuarioId: string;
+  usuarioNome: string;
+  observacao: string | null;
+}): Promise<boolean> {
+  const pool = await getSqlServerPool();
+  const transaction = new sql.Transaction(pool);
+  await transaction.begin();
+
+  try {
+    const request = new sql.Request(transaction);
+    request.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
+
+    const result = await request.query(`
+      UPDATE dbo.portal_chamados
+      SET [status] = 'em_andamento', [atualizado_em] = SYSDATETIME()
+      WHERE [id] = @chamadoId
+        AND [status] = 'pausado';
+    `);
+
+    const sucesso = (result.rowsAffected[0] ?? 0) > 0;
+
+    if (sucesso) {
+      const pausa = new sql.Request(transaction);
+      pausa.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
+      pausa.input("usuarioId", sql.UniqueIdentifier, params.usuarioId);
+      pausa.input("usuarioNome", sql.NVarChar(200), params.usuarioNome);
+      pausa.input("observacao", sql.NVarChar(LIMITE_OBSERVACAO_PAUSA), params.observacao);
+
+      const fechada = await pausa.query<{ minutos: number }>(`
+        UPDATE dbo.portal_chamados_pausas
+        SET
+          [retomado_em] = SYSDATETIME(),
+          [retomado_por_usuario_id] = @usuarioId,
+          [retomado_por_nome] = @usuarioNome,
+          [observacao_retomada] = @observacao
+        OUTPUT CAST(DATEDIFF(SECOND, INSERTED.[pausado_em], INSERTED.[retomado_em]) / 60 AS INT) AS [minutos]
+        WHERE [chamado_id] = @chamadoId
+          AND [retomado_em] IS NULL;
+      `);
+
+      const minutos = fechada.recordset[0]?.minutos;
+      const duracao = minutos === undefined ? "" : ` (ficou pausado por ${descreverDuracaoMinutos(Math.max(0, minutos))})`;
+
+      await registrarMensagemSistema(
+        transaction,
+        params.chamadoId,
+        `${params.usuarioNome} retomou o chamado${duracao}.` +
+          (params.observacao ? `\nObservação: ${params.observacao}` : "")
       );
     }
 
