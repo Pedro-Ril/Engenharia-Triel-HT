@@ -155,7 +155,14 @@ interface ColunaFila {
 const COLUNAS_FILA: ColunaFila[] = [
   { chave: "setor", rotulo: "Setor", padrao: true, valor: (c) => c.setorNome },
   { chave: "categoria", rotulo: "Categoria", padrao: true, valor: (c) => c.categoriaNome ?? "—" },
-  { chave: "patrimonio", rotulo: "Patrimônio", padrao: false, valor: (c) => c.patrimonio ?? "—" },
+  {
+    chave: "patrimonio",
+    rotulo: "Patrimônio",
+    padrao: false,
+    /* Etiqueta com a descrição do ERP no tooltip nativo (a coluna é estreita). */
+    valor: (c) =>
+      c.patrimonio ? <span title={c.patrimonioDescricao ?? undefined}>{c.patrimonio}</span> : "—",
+  },
   {
     chave: "empresa",
     rotulo: "Empresa",

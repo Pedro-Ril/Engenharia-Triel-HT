@@ -65,6 +65,7 @@ import { LIMITE_TEXTO_MENSAGEM, mensagemVazia, useImagensColadas } from "../util
 import { PrioridadeBadge, PRIORIDADE_LABELS, StatusBadge } from "./ChamadoBadges";
 import styles from "./Chamados.module.css";
 import { ExportarChamadoAcoes } from "./ExportarChamadoAcoes";
+import { PatrimonioErpInput } from "./PatrimonioErpInput";
 import { PausaChamadoModal } from "./PausaChamadoModal";
 import { PreencherDadosSolicitanteModal } from "./PreencherDadosSolicitanteModal";
 import { TrocarSolicitanteModal } from "./TrocarSolicitanteModal";
@@ -131,17 +132,22 @@ function comNomeNasImagens(html: string, nomeConfirmado: string | null): string 
  */
 function CampoPatrimonio({
   valorSalvo,
+  descricaoSalva,
+  empresa,
   disabled,
   onSalvar,
 }: {
   valorSalvo: string | null;
+  descricaoSalva: string | null;
+  /* Empresa do chamado: o bem é procurado no ERP dessa empresa. */
+  empresa: string | null;
   disabled: boolean;
   onSalvar: (valor: string) => void;
 }) {
   const [valor, setValor] = useState(valorSalvo ?? "");
 
-  function salvarSeMudou() {
-    const digitado = valor.trim();
+  function salvarSeMudou(novo = valor) {
+    const digitado = novo.trim();
     if (digitado === (valorSalvo ?? "")) return;
     onSalvar(digitado);
   }
@@ -150,16 +156,20 @@ function CampoPatrimonio({
     <Field
       label="Nº de patrimônio"
       htmlFor="chamado-patrimonio"
-      hint="a etiqueta do equipamento — preencha ou corrija; a alteração fica no histórico"
+      hint="a etiqueta do equipamento — digite ou busque pela descrição no ERP; a alteração fica no histórico"
     >
-      <Input
+      <PatrimonioErpInput
         id="chamado-patrimonio"
-        value={valor}
-        maxLength={50}
+        valor={valor}
+        onValorChange={setValor}
+        /* Escolher da lista já grava (o blur não chega a acontecer). */
+        onEscolher={(bem) => salvarSeMudou(bem.patrimonio)}
+        empresa={empresa}
+        buscarNoErp
+        descricaoConhecida={descricaoSalva}
         placeholder="Não informado"
         disabled={disabled}
-        onChange={(event) => setValor(event.target.value.toUpperCase())}
-        onBlur={salvarSeMudou}
+        onBlur={() => salvarSeMudou()}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
             event.preventDefault();
@@ -526,7 +536,9 @@ export function ChamadoDetalhePage({
         }${
           chamado.unidade ? ` · ${chamado.unidade}` : ""
         }${
-          chamado.patrimonio ? ` · Patrimônio ${chamado.patrimonio}` : ""
+          chamado.patrimonio
+            ? ` · Patrimônio ${chamado.patrimonio}${chamado.patrimonioDescricao ? ` (${chamado.patrimonioDescricao})` : ""}`
+            : ""
         } · aberto por ${chamado.solicitanteNome}${
           chamado.criadoPorNome ? ` (registrado por ${chamado.criadoPorNome})` : ""
         } em ${formatarData(chamado.criadoEm)}`}
@@ -766,6 +778,8 @@ export function ChamadoDetalhePage({
               <CampoPatrimonio
                 key={chamado.patrimonio ?? ""}
                 valorSalvo={chamado.patrimonio}
+                descricaoSalva={chamado.patrimonioDescricao}
+                empresa={chamado.empresa}
                 disabled={salvandoControle}
                 onSalvar={(valor) => handleAtualizar("patrimonio", valor)}
               />
@@ -872,6 +886,8 @@ export function ChamadoDetalhePage({
               paraCopia
               placeholder="Adicionar pessoa em cópia"
               disabled={salvandoCopia}
+              /* O solicitante nunca fica em cópia do próprio chamado (o servidor também recusa). */
+              excluirIds={[chamado.solicitanteUsuarioId]}
               onSelecionar={(usuario) => handleAdicionarCopia(usuario)}
             />
 

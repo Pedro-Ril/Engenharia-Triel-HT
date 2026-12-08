@@ -5,6 +5,7 @@ import { ValidationError } from "@/lib/auth/errors";
 import { extrairIpOrigem } from "@/lib/auth/login-historico";
 import { isObject, optionalText, requiredText } from "@/lib/auth/validation";
 import { verificarAcessoChamado } from "@/lib/chamados/autorizacao-chamados";
+import { descricaoBemParaChamado } from "@/lib/chamados/bens-erp";
 import { origemPublicaEfetivaChamados } from "@/lib/chamados/chamados-config";
 import { notificarTrocaSolicitante } from "@/lib/chamados/notificacoes-email";
 import {
@@ -197,6 +198,11 @@ async function handlePATCH(request: Request, context: RouteContext) {
         chamadoId: chamado.id,
         patrimonio,
         patrimonioAnterior: chamado.patrimonio,
+        /* Descrição do bem no ERP pela empresa do chamado (ERP fora ou não achou: fica sem). */
+        patrimonioDescricao:
+          patrimonio && patrimonio !== chamado.patrimonio
+            ? await descricaoBemParaChamado(chamado.empresa, patrimonio, usuario?.id ?? null)
+            : null,
         autorNome: usuario?.nomeExibicao ?? "Atendente",
       });
     }

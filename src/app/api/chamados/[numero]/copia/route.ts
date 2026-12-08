@@ -40,6 +40,11 @@ async function handlePOST(request: Request, context: RouteContext) {
 
     const usuarioId = requiredText((parsedBody as { usuarioId?: unknown }).usuarioId, "usuário", 36);
 
+    /* O solicitante já acompanha o próprio chamado -- em cópia ele receberia tudo em dobro. */
+    if (chamado.solicitanteUsuarioId && chamado.solicitanteUsuarioId.toLowerCase() === usuarioId.toLowerCase()) {
+      throw new ValidationError("O solicitante não pode ficar em cópia do próprio chamado.");
+    }
+
     /*
      * Solicitante comum só põe em cópia gente do próprio setor
      * (ver src/lib/chamados/copia-escopo.ts). Administrador, atendente

@@ -1,0 +1,133 @@
+.wrapper {
+  position: relative;
+  width: 100%;
+}
+
+/* Lista flutuante: pode ser mais larga que o campo (o patrimônio é estreito, a descrição não). */
+.lista {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 20;
+
+  width: max(100%, 380px);
+  max-width: calc(100vw - 32px);
+  max-height: 300px;
+  overflow-y: auto;
+
+  padding: 6px;
+
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--bg-surface);
+
+  box-shadow:
+    0 18px 42px rgba(15, 23, 42, 0.16),
+    0 4px 12px rgba(15, 23, 42, 0.08);
+}
+
+/* Campo encostado na direita da tela (abertura do chamado): a lista cresce para a esquerda. */
+.listaDireita {
+  left: auto;
+  right: 0;
+}
+
+.item {
+  width: 100%;
+  padding: 8px 10px;
+
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+
+  color: var(--text-soft);
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+
+  transition: color 0.16s ease, background-color 0.16s ease;
+}
+
+.item:hover,
+.itemAtivo {
+  outline: none;
+  background: var(--bg-hover-brand);
+}
+
+.itemTopo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.itemCodigo {
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.itemDescricao {
+  font-weight: 600;
+}
+
+.itemSub {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.aviso {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+/* Embaixo do campo: o bem reconhecido (descrição + selo, local na linha de baixo). */
+.bem {
+  margin-top: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.bemLinha {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.bemDescricao {
+  font-weight: 600;
+  color: var(--text);
+}
+
+.bemSub {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+/* Celular: o campo ocupa a largura toda, a lista acompanha. */
+@media (max-width: 640px) {
+  .lista,
+  .listaDireita {
+    left: 0;
+    right: 0;
+    width: auto;
+  }
+}
+
+.bemAviso {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-muted);
+}

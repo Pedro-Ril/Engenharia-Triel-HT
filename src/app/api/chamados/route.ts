@@ -6,6 +6,7 @@ import { ValidationError } from "@/lib/auth/errors";
 import { optionalText, requiredText } from "@/lib/auth/validation";
 import { buscarUsuarioPorId } from "@/lib/auth/usuarios";
 import { getSetoresQueAtende } from "@/lib/chamados/autorizacao-chamados";
+import { descricaoBemParaChamado } from "@/lib/chamados/bens-erp";
 import { criarChamado } from "@/lib/chamados/chamados";
 import { origemPublicaEfetivaChamados } from "@/lib/chamados/chamados-config";
 import { lerMensagemFormData } from "@/lib/chamados/mensagem-html";
@@ -99,6 +100,13 @@ async function handlePOST(request: Request) {
 
     const anexos = await parseAnexosFormData(formData, "anexos");
 
+    /* Descrição do bem no ERP, pela empresa do solicitante -- sem empresa (anônimo) ou ERP fora, fica sem. */
+    const patrimonioDescricao = await descricaoBemParaChamado(
+      solicitante?.codigoEmpresa ?? null,
+      patrimonio,
+      usuario?.id ?? null
+    );
+
     const { id, numero } = await criarChamado({
       setorId,
       categoriaId,
@@ -113,6 +121,7 @@ async function handlePOST(request: Request) {
       unidade,
       solicitanteDepartamento: solicitante?.departamento ?? null,
       patrimonio,
+      patrimonioDescricao,
       ipOrigem: extrairIpOrigem(request),
       anexos: [...anexos, ...descricao.imagens],
       criadoPorUsuarioId,

@@ -36,6 +36,7 @@ import type {
 import { LIMITE_TEXTO_MENSAGEM, mensagemVazia, useImagensColadas } from "../utils/mensagemFormatada";
 import { PRIORIDADE_LABELS } from "./ChamadoBadges";
 import styles from "./Chamados.module.css";
+import { PatrimonioErpInput } from "./PatrimonioErpInput";
 import { UsuarioAutocomplete } from "./UsuarioAutocomplete";
 
 const OPCOES_PRIORIDADE = (Object.keys(PRIORIDADE_LABELS) as PrioridadeChamado[]).map(
@@ -45,7 +46,7 @@ const OPCOES_PRIORIDADE = (Object.keys(PRIORIDADE_LABELS) as PrioridadeChamado[]
 interface AbrirChamadoPageProps {
   setores: SetorChamado[];
   categorias: CategoriaChamado[];
-  usuarioLogado: { nomeExibicao: string; email: string | null } | null;
+  usuarioLogado: { id: string; nomeExibicao: string; email: string | null } | null;
   /* Atendente de algum setor ou admin -- só essas pessoas podem abrir um chamado em nome de outra. */
   podeAbrirEmNomeDe: boolean;
   /* Unidades do próprio usuário logado (ver opcoesUnidadeParaChamado) -- anônimo: "nenhuma". */
@@ -248,6 +249,8 @@ export function AbrirChamadoPage({
     const busca = ++buscaUnidadesRef.current;
 
     setSolicitanteAlvo(alvo);
+    /* Quem vira solicitante sai da cópia. */
+    setCopiaSelecionada((atual) => atual.filter((item) => item.id !== alvo.id));
     aplicarOpcoesUnidade(SEM_UNIDADE);
     setCarregandoUnidades(true);
 
@@ -272,6 +275,8 @@ export function AbrirChamadoPage({
   function cancelarSolicitanteAlvo() {
     buscaUnidadesRef.current++;
     setSolicitanteAlvo(null);
+    /* Volta a abrir para si mesmo: se estava em cópia, sai. */
+    setCopiaSelecionada((atual) => atual.filter((item) => item.id !== usuarioLogado?.id));
     setCarregandoUnidades(false);
     aplicarOpcoesUnidade(opcoesUnidadeProprias);
   }
@@ -548,6 +553,8 @@ export function AbrirChamadoPage({
                     <UsuarioAutocomplete
                       paraCopia
                       placeholder="Buscar usuário por nome ou e-mail"
+                      /* O solicitante (quem abre, ou a pessoa do "em nome de") nunca fica em cópia. */
+                      excluirIds={[solicitanteAlvo?.id ?? usuarioLogado?.id]}
                       onSelecionar={(usuario) =>
                         setCopiaSelecionada((atual) =>
                           atual.some((item) => item.id === usuario.id)
@@ -685,12 +692,21 @@ export function AbrirChamadoPage({
               />
             </Field>
 
-            <Field label="Nº de patrimônio" hint="opcional — a etiqueta do equipamento, se houver">
-              <Input
-                value={patrimonio}
-                maxLength={50}
-                placeholder="Ex.: 001234"
-                onChange={(event) => setPatrimonio(event.target.value.toUpperCase())}
+            <Field
+              label="Nº de patrimônio"
+              hint={
+                usuarioLogado
+                  ? "opcional — a etiqueta do equipamento; dá para buscar pela descrição"
+                  : "opcional — a etiqueta do equipamento, se houver"
+              }
+            >
+              {/* Com login, busca o bem no ERP enquanto digita (empresa de quem abre). */}
+              <PatrimonioErpInput
+                valor={patrimonio}
+                onValorChange={setPatrimonio}
+                buscarNoErp={Boolean(usuarioLogado)}
+                listaParaEsquerda
+                placeholder={usuarioLogado ? "Etiqueta ou descrição" : "Ex.: 83Z4E8E"}
               />
             </Field>
           </div>

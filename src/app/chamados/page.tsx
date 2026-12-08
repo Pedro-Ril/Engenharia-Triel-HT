@@ -29,7 +29,7 @@ export default async function Page() {
       setores={setores}
       categorias={categorias}
       usuarioLogado={
-        usuario ? { nomeExibicao: usuario.nomeExibicao, email: usuario.email } : null
+        usuario ? { id: usuario.id, nomeExibicao: usuario.nomeExibicao, email: usuario.email } : null
       }
       podeAbrirEmNomeDe={podeAbrirEmNomeDe}
       opcoesUnidade={opcoesUnidade}

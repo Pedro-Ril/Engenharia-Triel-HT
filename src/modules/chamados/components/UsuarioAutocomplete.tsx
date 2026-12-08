@@ -18,6 +18,8 @@ interface UsuarioAutocompleteProps {
   paraCopia?: boolean;
   /* Lista empurra o conteúdo em vez de flutuar -- usar dentro de Modal, cujo corpo rola e cortaria a lista. */
   listaNoFluxo?: boolean;
+  /* Ids que não podem ser escolhidos (ex.: o solicitante, que nunca fica em cópia). */
+  excluirIds?: (string | null | undefined)[];
   onSelecionar: (usuario: UsuarioParaSelecao) => void;
 }
 
@@ -27,11 +29,14 @@ export function UsuarioAutocomplete({
   disabled,
   paraCopia = false,
   listaNoFluxo = false,
+  excluirIds,
   onSelecionar,
 }: UsuarioAutocompleteProps) {
   const classeLista = listaNoFluxo ? `${styles.lista} ${styles.listaNoFluxo}` : styles.lista;
   const [termo, setTermo] = useState("");
-  const [resultados, setResultados] = useState<UsuarioParaSelecao[]>([]);
+  const [todosResultados, setResultados] = useState<UsuarioParaSelecao[]>([]);
+  const excluidos = new Set((excluirIds ?? []).filter(Boolean).map((id) => String(id).toLowerCase()));
+  const resultados = todosResultados.filter((usuario) => !excluidos.has(usuario.id.toLowerCase()));
   const [aviso, setAviso] = useState<string | null>(null);
   const [mostrarLista, setMostrarLista] = useState(false);
   const wrapperRef = useRef<HTMLDivElement | null>(null);

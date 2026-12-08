@@ -187,7 +187,12 @@ function dadosDoChamado(chamado: Chamado): [string, string][] {
   ];
 
   if (chamado.unidade) linhas.push(["Unidade", chamado.unidade]);
-  if (chamado.patrimonio) linhas.push(["Nº de patrimônio", chamado.patrimonio]);
+  if (chamado.patrimonio) {
+    linhas.push([
+      "Nº de patrimônio",
+      chamado.patrimonioDescricao ? `${chamado.patrimonio} — ${chamado.patrimonioDescricao}` : chamado.patrimonio,
+    ]);
+  }
 
   linhas.push(
     ["Atendente", chamado.atendenteNome ?? "Sem atendente definido"],

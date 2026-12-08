@@ -109,6 +109,7 @@ export interface ChamadoResumoFila extends ChamadoResumo {
   atendentesAdicionaisNomes: string[];
   /* Colunas opcionais da fila (o atendente escolhe quais mostrar). */
   patrimonio: string | null;
+  patrimonioDescricao: string | null;
   dataPrevistaConclusao: string | null;
   solicitanteContato: string | null;
 }
@@ -122,6 +123,8 @@ export interface Chamado extends ChamadoResumo {
   dataPrevistaConclusao: string | null;
   /* Nº de patrimônio do equipamento, informado (opcionalmente) na abertura. */
   patrimonio: string | null;
+  /* Descrição do bem no ERP (foto de quando o patrimônio foi informado; null = não achou). */
+  patrimonioDescricao: string | null;
   criadoPorUsuarioId: string | null;
   criadoPorNome: string | null;
   /* Nome cadastrado da empresa (o `empresa` é o código); sem cadastro, o próprio código. */
@@ -157,6 +160,16 @@ export interface ChamadoPausa {
   observacaoRetomada: string | null;
   /* Até a retomada; pausa ainda aberta conta até agora. */
   minutos: number;
+}
+
+/* Espelho de src/lib/chamados/bens-erp.ts (BemErp). */
+export interface BemErp {
+  patrimonio: string;
+  descricao: string;
+  situacao: "ATIVO" | "BAIXADO" | "PARCIAL" | null;
+  local: string | null;
+  centroCusto: string | null;
+  dataAquisicao: string | null;
 }
 
 /* Espelho de src/lib/chamados/motivos-pausa.ts (MotivoPausaChamado). */

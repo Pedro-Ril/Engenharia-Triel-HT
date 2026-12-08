@@ -1,5 +1,6 @@
 import type {
   AtendenteAdicionalChamado,
+  BemErp,
   CategoriaChamado,
   Chamado,
   ChamadoMensagem,
@@ -231,6 +232,14 @@ export async function pausarChamado(
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ motivo, motivoPausaId: motivoPausaId || undefined }),
   });
+  return parseResponse(response);
+}
+
+/* Bens patrimoniais no ERP (campo "Nº de patrimônio"); `empresa` = código da empresa do chamado. */
+export async function buscarBensErpChamado(termo: string, empresa?: string | null): Promise<ApiEnvelope<BemErp[]>> {
+  const query = new URLSearchParams({ q: termo });
+  if (empresa) query.set("empresa", empresa);
+  const response = await fetch(`/api/chamados/bens?${query.toString()}`);
   return parseResponse(response);
 }
 

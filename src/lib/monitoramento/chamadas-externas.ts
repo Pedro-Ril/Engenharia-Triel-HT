@@ -18,6 +18,7 @@ export type ServicoExterno =
   | "erp_integra_lantek"
   | "erp_pedido_compra"
   | "erp_ordem_producao"
+  | "erp_bens"
   | "semaforo";
 export type OrigemChamadaExterna = "health_check" | "uso_real";
 

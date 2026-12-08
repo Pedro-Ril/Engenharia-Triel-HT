@@ -314,6 +314,8 @@ export interface Chamado extends ChamadoResumo {
   dataPrevistaConclusao: string | null;
   /* Nº de patrimônio do equipamento, informado (opcionalmente) na abertura. */
   patrimonio: string | null;
+  /* Descrição do bem no ERP quando o patrimônio foi informado (foto do momento; null = não achou). */
+  patrimonioDescricao: string | null;
   /* Quem de fato abriu, quando diferente do solicitante (delegação/"abrir em nome de") -- null no caso de sempre (abriu para si mesmo). */
   criadoPorUsuarioId: string | null;
   criadoPorNome: string | null;
@@ -387,6 +389,7 @@ const colunasChamado = `
   CONVERT(VARCHAR(33), c.[fechado_em], 126) AS [fechado_em],
   CONVERT(VARCHAR(10), c.[data_prevista_conclusao], 126) AS [data_prevista_conclusao],
   c.[patrimonio],
+  c.[patrimonio_descricao],
   CONVERT(VARCHAR(36), c.[criado_por_usuario_id]) AS [criado_por_usuario_id],
   criadoPor.[nome_exibicao] AS [criado_por_nome]
 `;
@@ -427,6 +430,7 @@ interface ChamadoRow {
   fechado_em: string | null;
   data_prevista_conclusao: string | null;
   patrimonio: string | null;
+  patrimonio_descricao: string | null;
   criado_por_usuario_id: string | null;
   criado_por_nome: string | null;
   /* Só na busca do chamado (buscarChamadoPorNumero). */
@@ -462,6 +466,7 @@ function mapChamadoRow(row: ChamadoRow): Chamado {
     fechadoEm: row.fechado_em,
     dataPrevistaConclusao: row.data_prevista_conclusao,
     patrimonio: row.patrimonio,
+    patrimonioDescricao: row.patrimonio_descricao,
     criadoPorUsuarioId: row.criado_por_usuario_id,
     criadoPorNome: row.criado_por_nome,
     mensagens: [],
@@ -520,6 +525,8 @@ export interface CriarChamadoParams {
   solicitanteDepartamento: string | null;
   /* Nº de patrimônio do equipamento -- opcional, texto livre (ver 0183_chamados_patrimonio.sql). */
   patrimonio: string | null;
+  /* Descrição do bem no ERP (ver bens-erp.ts) -- null se não achou ou sem patrimônio. */
+  patrimonioDescricao?: string | null;
   ipOrigem: string | null;
   anexos: NovoAnexo[];
   /* Quem de fato abriu, só quando diferente do solicitante (abertura delegada por um atendente/admin) — null no caso de sempre. */
@@ -561,6 +568,7 @@ export async function criarChamado(
       params.solicitanteDepartamento
     );
     insertChamado.input("patrimonio", sql.NVarChar(50), params.patrimonio);
+    insertChamado.input("patrimonioDescricao", sql.NVarChar(200), params.patrimonioDescricao ?? null);
     insertChamado.input("ipOrigem", sql.VarChar(64), params.ipOrigem);
     insertChamado.input("criadoPorUsuarioId", sql.UniqueIdentifier, params.criadoPorUsuarioId);
 
@@ -569,11 +577,11 @@ export async function criarChamado(
     try {
       chamadoResult = await insertChamado.query<{ id: string; numero: number }>(`
         INSERT INTO dbo.portal_chamados
-          ([setor_id], [categoria_id], [prioridade], [titulo], [solicitante_usuario_id], [solicitante_nome], [solicitante_contato], [empresa], [unidade_id], [unidade], [solicitante_departamento], [patrimonio], [ip_origem], [criado_por_usuario_id])
+          ([setor_id], [categoria_id], [prioridade], [titulo], [solicitante_usuario_id], [solicitante_nome], [solicitante_contato], [empresa], [unidade_id], [unidade], [solicitante_departamento], [patrimonio], [patrimonio_descricao], [ip_origem], [criado_por_usuario_id])
         OUTPUT
           CONVERT(VARCHAR(36), INSERTED.[id]) AS [id],
           INSERTED.[numero] AS [numero]
-        VALUES (@setorId, @categoriaId, @prioridade, @titulo, @solicitanteUsuarioId, @solicitanteNome, @solicitanteContato, @empresa, @unidadeId, @unidade, @solicitanteDepartamento, @patrimonio, @ipOrigem, @criadoPorUsuarioId);
+        VALUES (@setorId, @categoriaId, @prioridade, @titulo, @solicitanteUsuarioId, @solicitanteNome, @solicitanteContato, @empresa, @unidadeId, @unidade, @solicitanteDepartamento, @patrimonio, @patrimonioDescricao, @ipOrigem, @criadoPorUsuarioId);
       `);
     } catch (error) {
       if (error instanceof Error && /FK_portal_chamados_setor/i.test(error.message)) {
@@ -1108,6 +1116,7 @@ export interface ChamadoResumoFila extends ChamadoResumo {
   atendentesAdicionaisNomes: string[];
   /* Colunas opcionais da fila (o atendente escolhe quais mostrar). */
   patrimonio: string | null;
+  patrimonioDescricao: string | null;
   dataPrevistaConclusao: string | null;
   solicitanteContato: string | null;
 }
@@ -1197,7 +1206,7 @@ export async function listarFilaAtendimento(
   if (filtros.busca) {
     request.input("busca", sql.NVarChar(200), `%${filtros.busca}%`);
     condicoes.push(
-      `(c.[titulo] LIKE @busca OR c.[solicitante_nome] LIKE @busca OR CAST(c.[numero] AS NVARCHAR(20)) LIKE @busca OR c.[patrimonio] LIKE @busca)`
+      `(c.[titulo] LIKE @busca OR c.[solicitante_nome] LIKE @busca OR CAST(c.[numero] AS NVARCHAR(20)) LIKE @busca OR c.[patrimonio] LIKE @busca OR c.[patrimonio_descricao] LIKE @busca)`
     );
   }
 
@@ -1409,6 +1418,8 @@ export async function atualizarPatrimonioChamado(params: {
   chamadoId: string;
   patrimonio: string | null;
   patrimonioAnterior: string | null;
+  /* Descrição do novo patrimônio no ERP (ver bens-erp.ts) -- null se não achou. */
+  patrimonioDescricao?: string | null;
   autorNome: string;
 }): Promise<boolean> {
   if ((params.patrimonio ?? null) === (params.patrimonioAnterior ?? null)) {
@@ -1420,24 +1431,28 @@ export async function atualizarPatrimonioChamado(params: {
   await transaction.begin();
 
   try {
+    const descricao = params.patrimonio ? (params.patrimonioDescricao ?? null) : null;
+
     const request = new sql.Request(transaction);
     request.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
     request.input("patrimonio", sql.NVarChar(50), params.patrimonio);
+    request.input("patrimonioDescricao", sql.NVarChar(200), descricao);
 
     const result = await request.query(`
       UPDATE dbo.portal_chamados
-      SET [patrimonio] = @patrimonio, [atualizado_em] = SYSDATETIME()
+      SET [patrimonio] = @patrimonio, [patrimonio_descricao] = @patrimonioDescricao, [atualizado_em] = SYSDATETIME()
       WHERE [id] = @chamadoId;
     `);
 
     const sucesso = (result.rowsAffected[0] ?? 0) > 0;
 
     if (sucesso) {
+      const novo = descricao ? `${params.patrimonio} (${descricao})` : params.patrimonio;
       const texto = !params.patrimonioAnterior
-        ? `${params.autorNome} informou o nº de patrimônio ${params.patrimonio}.`
+        ? `${params.autorNome} informou o nº de patrimônio ${novo}.`
         : !params.patrimonio
           ? `${params.autorNome} removeu o nº de patrimônio (era ${params.patrimonioAnterior}).`
-          : `${params.autorNome} alterou o nº de patrimônio de ${params.patrimonioAnterior} para ${params.patrimonio}.`;
+          : `${params.autorNome} alterou o nº de patrimônio de ${params.patrimonioAnterior} para ${novo}.`;
 
       await registrarMensagemSistema(transaction, params.chamadoId, texto);
     }
@@ -1503,6 +1518,15 @@ export async function trocarSolicitanteChamado(params: {
     const sucesso = (result.rowsAffected[0] ?? 0) > 0;
 
     if (sucesso) {
+      /* Quem vira solicitante sai da cópia: o solicitante nunca fica em cópia do próprio chamado. */
+      await new sql.Request(transaction)
+        .input("chamadoId", sql.UniqueIdentifier, params.chamadoId)
+        .input("usuarioId", sql.UniqueIdentifier, params.novo.id)
+        .query(`
+          DELETE FROM dbo.portal_chamados_copia
+          WHERE [chamado_id] = @chamadoId AND [usuario_id] = @usuarioId;
+        `);
+
       await registrarMensagemSistema(
         transaction,
         params.chamadoId,
