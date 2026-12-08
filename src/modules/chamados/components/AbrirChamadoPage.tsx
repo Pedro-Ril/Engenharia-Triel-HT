@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CheckCircle2, Home, LifeBuoy, LogIn, X } from "lucide-react";
+import { CheckCircle2, Home, LifeBuoy, LogIn, UserPlus, X } from "lucide-react";
 import Link from "next/link";
 
 import { Alert } from "@/components/ui/Alert";
@@ -205,6 +205,7 @@ export function AbrirChamadoPage({
   /* Abrir em nome de outra pessoa pede uma confirmação antes de enviar (já teve chamado aberto no nome errado). */
   const [confirmandoAlvo, setConfirmandoAlvo] = useState(false);
   const [copiaSelecionada, setCopiaSelecionada] = useState<{ id: string; nomeExibicao: string }[]>([]);
+  const [mostrarCopia, setMostrarCopia] = useState(false);
 
   /*
    * Unidade é sempre a do SOLICITANTE: no "abrir em nome de", troca para
@@ -518,54 +519,14 @@ export function AbrirChamadoPage({
                 )}
               </Alert>
 
-              <FormGrid columns={2}>
-                {podeAbrirEmNomeDe && !solicitanteAlvo && (
-                  <Field label="Abrir em nome de outra pessoa" hint="opcional — deixe em branco pra abrir para você mesmo">
-                    <UsuarioAutocomplete
-                      placeholder="Buscar usuário por nome ou e-mail"
-                      onSelecionar={(usuario) => void selecionarSolicitanteAlvo(usuario)}
-                    />
-                  </Field>
-                )}
-
-                <Field label="Pessoas em cópia" hint="opcional — recebem as respostas deste chamado por e-mail">
-                  <Stack gap={8}>
-                    {copiaSelecionada.length > 0 && (
-                      <div className={styles.copiaLista}>
-                        {copiaSelecionada.map((pessoa) => (
-                          <span key={pessoa.id} className={styles.copiaChip}>
-                            {pessoa.nomeExibicao}
-                            <button
-                              type="button"
-                              className={styles.copiaChipRemover}
-                              aria-label={`Remover ${pessoa.nomeExibicao} da cópia`}
-                              onClick={() =>
-                                setCopiaSelecionada((atual) => atual.filter((item) => item.id !== pessoa.id))
-                              }
-                            >
-                              <X size={12} />
-                            </button>
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <UsuarioAutocomplete
-                      paraCopia
-                      placeholder="Buscar usuário por nome ou e-mail"
-                      /* O solicitante (quem abre, ou a pessoa do "em nome de") nunca fica em cópia. */
-                      excluirIds={[solicitanteAlvo?.id ?? usuarioLogado?.id]}
-                      onSelecionar={(usuario) =>
-                        setCopiaSelecionada((atual) =>
-                          atual.some((item) => item.id === usuario.id)
-                            ? atual
-                            : [...atual, { id: usuario.id, nomeExibicao: usuario.nomeExibicao }]
-                        )
-                      }
-                    />
-                  </Stack>
+              {podeAbrirEmNomeDe && !solicitanteAlvo && (
+                <Field label="Abrir em nome de outra pessoa" hint="opcional — deixe em branco pra abrir para você mesmo">
+                  <UsuarioAutocomplete
+                    placeholder="Buscar usuário por nome ou e-mail"
+                    onSelecionar={(usuario) => void selecionarSolicitanteAlvo(usuario)}
+                  />
                 </Field>
-              </FormGrid>
+              )}
             </Stack>
           ) : (
             <Stack gap={12}>
@@ -714,10 +675,16 @@ export function AbrirChamadoPage({
           <Field
             label="Descrição"
             required
-            hint={`${descricaoTexto.trim().length}/${LIMITE_TEXTO_MENSAGEM} caracteres · dá para colar prints (Ctrl+V) e tabelas do Excel`}
+            hint={
+              <>
+                {descricaoTexto.trim().length}/{LIMITE_TEXTO_MENSAGEM} caracteres
+                <span className={styles.somenteMouse}> · dá para colar prints (Ctrl+V) e tabelas do Excel</span>
+              </>
+            }
           >
             <RichTextEditor
               tabelas
+              barraCompactaNoCelular
               alturaMinima={160}
               value={descricao}
               placeholder="Descreva com o máximo de detalhes possível: o que aconteceu, quando, e o que você esperava que acontecesse."
@@ -730,12 +697,69 @@ export function AbrirChamadoPage({
           </Field>
 
           <Field label="Anexos" hint="prints, documentos... até 10 MB por arquivo">
-            <FileUpload multiple maxSizeMB={10} files={anexos} onFilesChange={setAnexos} />
+            <FileUpload
+              multiple
+              botaoCamera
+              botaoGaleria
+              maxSizeMB={10}
+              files={anexos}
+              onFilesChange={setAnexos}
+            />
           </Field>
+
+          {/* Cópia é opcional e pouco usada: fica no fim, recolhida até alguém pedir. */}
+          {usuarioLogado &&
+            (mostrarCopia || copiaSelecionada.length > 0 ? (
+              <Field label="Pessoas em cópia" hint="opcional — recebem as respostas deste chamado por e-mail">
+                <Stack gap={8}>
+                  {copiaSelecionada.length > 0 && (
+                    <div className={styles.copiaLista}>
+                      {copiaSelecionada.map((pessoa) => (
+                        <span key={pessoa.id} className={styles.copiaChip}>
+                          {pessoa.nomeExibicao}
+                          <button
+                            type="button"
+                            className={styles.copiaChipRemover}
+                            aria-label={`Remover ${pessoa.nomeExibicao} da cópia`}
+                            onClick={() =>
+                              setCopiaSelecionada((atual) => atual.filter((item) => item.id !== pessoa.id))
+                            }
+                          >
+                            <X size={14} />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <UsuarioAutocomplete
+                    paraCopia
+                    placeholder="Buscar usuário por nome ou e-mail"
+                    /* O solicitante (quem abre, ou a pessoa do "em nome de") nunca fica em cópia. */
+                    excluirIds={[solicitanteAlvo?.id ?? usuarioLogado.id]}
+                    onSelecionar={(usuario) =>
+                      setCopiaSelecionada((atual) =>
+                        atual.some((item) => item.id === usuario.id)
+                          ? atual
+                          : [...atual, { id: usuario.id, nomeExibicao: usuario.nomeExibicao }]
+                      )
+                    }
+                  />
+                </Stack>
+              </Field>
+            ) : (
+              <div>
+                <button type="button" className={styles.linkAdicionar} onClick={() => setMostrarCopia(true)}>
+                  <UserPlus size={16} />
+                  Adicionar pessoas em cópia
+                </button>
+              </div>
+            ))}
 
           {erro && <Alert variant="danger">{erro}</Alert>}
 
-          <Stack direction="row" justify="end">
+          {/* No celular o botão fica preso ao pé da tela (o formulário é longo). */}
+          <Stack direction="row" justify="end" className={styles.barraEnviar}>
             <Button
               onClick={handleSubmit}
               loading={enviando}

@@ -10,6 +10,10 @@ import {
   PieChart as PieChartIcon,
   RotateCcw,
   Settings,
+  SlidersHorizontal,
+  Siren,
+  UserCheck,
+  UserX,
 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -68,6 +72,7 @@ import { CORES_PRIORIDADE, CORES_STATUS, COR_TEXTO_GRAFICO } from "../utils/core
 import { formatarDataSimples } from "../utils/exportarChamado";
 import { PrioridadeBadge, PRIORIDADE_LABELS, StatusBadge, STATUS_LABELS } from "./ChamadoBadges";
 import styles from "./Chamados.module.css";
+import { ChamadoCartoes } from "./ChamadoCartoes";
 import { ExportarChamadoAcoes } from "./ExportarChamadoAcoes";
 
 interface FilaAtendimentoPageProps {
@@ -241,6 +246,15 @@ const MODOS_VISUALIZACAO = [
 
 type ModoVisualizacao = (typeof MODOS_VISUALIZACAO)[number]["value"];
 
+/* Atalhos de um toque -- só ligam/desligam os filtros de atendente e prioridade abaixo. */
+const ATALHOS_FILA = [
+  { chave: "meus", rotulo: "Meus chamados", icone: UserCheck },
+  { chave: "sem", rotulo: "Sem atendente", icone: UserX },
+  { chave: "urgentes", rotulo: "Urgentes", icone: Siren },
+] as const;
+
+type AtalhoFila = (typeof ATALHOS_FILA)[number]["chave"];
+
 export function FilaAtendimentoPage({
   setores,
   categorias,
@@ -261,6 +275,8 @@ export function FilaAtendimentoPage({
   const [departamento, setDepartamento] = useState("");
   const [categoriaId, setCategoriaId] = useState("");
   const [atendente, setAtendente] = useState("");
+  /* Celular: filtros (fora a busca) recolhidos até tocar em "Filtros". */
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const [buscaDigitada, setBuscaDigitada] = useState("");
   const [busca, setBusca] = useState("");
   const [paginaLista, setPaginaLista] = useState(1);
@@ -393,6 +409,22 @@ export function FilaAtendimentoPage({
       })),
   ];
 
+  const quantidadeFiltrosAtivos = [setorId, empresa, unidadeId, departamento, status, prioridade, categoriaId, atendente]
+    .filter(Boolean).length;
+
+  function atalhoAtivo(chave: AtalhoFila): boolean {
+    if (chave === "meus") return atendente === usuarioAtualId;
+    if (chave === "sem") return atendente === "sem";
+    return prioridade === "urgente";
+  }
+
+  function alternarAtalho(chave: AtalhoFila) {
+    const ativo = atalhoAtivo(chave);
+    if (chave === "urgentes") setPrioridade(ativo ? "" : "urgente");
+    else setAtendente(ativo ? "" : chave === "meus" ? usuarioAtualId : "sem");
+    setPaginaLista(1);
+  }
+
   /* Responsável ou adicional. O próprio usuário vem logo depois de "Todos", mesmo sem chamado ainda. */
   const outrosAtendentes = atendentes.filter((opcao) => opcao.id.toLowerCase() !== usuarioAtualId.toLowerCase());
   const opcoesAtendente = [
@@ -460,119 +492,27 @@ export function FilaAtendimentoPage({
 
       <Card>
         <Stack gap={16}>
+          {/* Atalhos de um toque para os filtros mais usados. */}
+          <div className={styles.filaAtalhos}>
+            {ATALHOS_FILA.map((atalho) => {
+              const ativo = atalhoAtivo(atalho.chave);
+              return (
+                <button
+                  key={atalho.chave}
+                  type="button"
+                  aria-pressed={ativo}
+                  className={`${styles.modoVisualizacaoBtn} ${ativo ? styles.modoVisualizacaoBtnAtivo : ""}`}
+                  onClick={() => alternarAtalho(atalho.chave)}
+                >
+                  <atalho.icone size={15} />
+                  {atalho.rotulo}
+                </button>
+              );
+            })}
+          </div>
+
           <div className={styles.filaFiltros}>
-            <div className={styles.filaFiltroCampo}>
-              <Field label="Setor">
-                <Dropdown
-                  value={setorId}
-                  options={opcoesSetor}
-                  onValueChange={(valor) => {
-                    setSetorId(valor);
-                    /* Categoria de outro setor não combina com o novo filtro: volta para "Todas". */
-                    const categoriaAtual = categorias.find((categoria) => categoria.id === categoriaId);
-                    if (valor && categoriaAtual && categoriaAtual.setorId !== valor) {
-                      setCategoriaId("");
-                    }
-                    setPaginaLista(1);
-                  }}
-                />
-              </Field>
-            </div>
-
-            <div className={styles.filaFiltroCampo}>
-              <Field label="Empresa">
-                <Dropdown
-                  value={empresa}
-                  options={opcoesEmpresa}
-                  onValueChange={(valor) => {
-                    setEmpresa(valor);
-                    setPaginaLista(1);
-                  }}
-                />
-              </Field>
-            </div>
-
-            {unidades.length > 0 && (
-              <div className={styles.filaFiltroCampo}>
-                <Field label="Unidade">
-                  <Dropdown
-                    value={unidadeId}
-                    options={opcoesUnidade}
-                    onValueChange={(valor) => {
-                      setUnidadeId(valor);
-                      setPaginaLista(1);
-                    }}
-                  />
-                </Field>
-              </div>
-            )}
-
-            <div className={styles.filaFiltroCampo}>
-              <Field label="Departamento">
-                <Dropdown
-                  value={departamento}
-                  options={opcoesDepartamento}
-                  onValueChange={(valor) => {
-                    setDepartamento(valor);
-                    setPaginaLista(1);
-                  }}
-                />
-              </Field>
-            </div>
-
-            <div className={styles.filaFiltroCampo}>
-              <Field label="Status">
-                <Dropdown
-                  value={status}
-                  options={OPCOES_STATUS}
-                  onValueChange={(valor) => {
-                    setStatus(valor);
-                    setPaginaLista(1);
-                  }}
-                />
-              </Field>
-            </div>
-
-            <div className={styles.filaFiltroCampo}>
-              <Field label="Prioridade">
-                <Dropdown
-                  value={prioridade}
-                  options={OPCOES_PRIORIDADE}
-                  onValueChange={(valor) => {
-                    setPrioridade(valor);
-                    setPaginaLista(1);
-                  }}
-                />
-              </Field>
-            </div>
-
-            <div className={styles.filaFiltroCampo}>
-              <Field label="Categoria">
-                <Dropdown
-                  value={categoriaId}
-                  options={opcoesCategoria}
-                  onValueChange={(valor) => {
-                    setCategoriaId(valor);
-                    setPaginaLista(1);
-                  }}
-                />
-              </Field>
-            </div>
-
-            <div className={styles.filaFiltroCampo}>
-              <Field label="Atendente">
-                <Dropdown
-                  value={atendente}
-                  options={opcoesAtendente}
-                  onValueChange={(valor) => {
-                    setAtendente(valor);
-                    setPaginaLista(1);
-                  }}
-                />
-              </Field>
-            </div>
-
-            <div className={styles.filaFiltroCampo} style={{ flex: 1 }}>
+            <div className={`${styles.filaFiltroCampo} ${styles.filaFiltroBusca}`}>
               <Field label="Buscar">
                 <Input
                   value={buscaDigitada}
@@ -580,6 +520,132 @@ export function FilaAtendimentoPage({
                   onChange={(event) => setBuscaDigitada(event.target.value)}
                 />
               </Field>
+            </div>
+
+            {/* Celular: os demais filtros ficam recolhidos atrás deste botão. */}
+            <button
+              type="button"
+              className={styles.filaBotaoFiltros}
+              aria-expanded={filtrosAbertos}
+              onClick={() => setFiltrosAbertos((atual) => !atual)}
+            >
+              <SlidersHorizontal size={16} />
+              Filtros{quantidadeFiltrosAtivos > 0 ? ` (${quantidadeFiltrosAtivos})` : ""}
+            </button>
+
+            <div
+              className={`${styles.filaFiltrosExtras} ${filtrosAbertos ? styles.filaFiltrosExtrasAbertos : ""}`}
+            >
+              <div className={styles.filaFiltroCampo}>
+                <Field label="Setor">
+                  <Dropdown
+                    value={setorId}
+                    options={opcoesSetor}
+                    onValueChange={(valor) => {
+                      setSetorId(valor);
+                      /* Categoria de outro setor não combina com o novo filtro: volta para "Todas". */
+                      const categoriaAtual = categorias.find((categoria) => categoria.id === categoriaId);
+                      if (valor && categoriaAtual && categoriaAtual.setorId !== valor) {
+                        setCategoriaId("");
+                      }
+                      setPaginaLista(1);
+                    }}
+                  />
+                </Field>
+              </div>
+
+              <div className={styles.filaFiltroCampo}>
+                <Field label="Empresa">
+                  <Dropdown
+                    value={empresa}
+                    options={opcoesEmpresa}
+                    onValueChange={(valor) => {
+                      setEmpresa(valor);
+                      setPaginaLista(1);
+                    }}
+                  />
+                </Field>
+              </div>
+
+              {unidades.length > 0 && (
+                <div className={styles.filaFiltroCampo}>
+                  <Field label="Unidade">
+                    <Dropdown
+                      value={unidadeId}
+                      options={opcoesUnidade}
+                      onValueChange={(valor) => {
+                        setUnidadeId(valor);
+                        setPaginaLista(1);
+                      }}
+                    />
+                  </Field>
+                </div>
+              )}
+
+              <div className={styles.filaFiltroCampo}>
+                <Field label="Departamento">
+                  <Dropdown
+                    value={departamento}
+                    options={opcoesDepartamento}
+                    onValueChange={(valor) => {
+                      setDepartamento(valor);
+                      setPaginaLista(1);
+                    }}
+                  />
+                </Field>
+              </div>
+
+              <div className={styles.filaFiltroCampo}>
+                <Field label="Status">
+                  <Dropdown
+                    value={status}
+                    options={OPCOES_STATUS}
+                    onValueChange={(valor) => {
+                      setStatus(valor);
+                      setPaginaLista(1);
+                    }}
+                  />
+                </Field>
+              </div>
+
+              <div className={styles.filaFiltroCampo}>
+                <Field label="Prioridade">
+                  <Dropdown
+                    value={prioridade}
+                    options={OPCOES_PRIORIDADE}
+                    onValueChange={(valor) => {
+                      setPrioridade(valor);
+                      setPaginaLista(1);
+                    }}
+                  />
+                </Field>
+              </div>
+
+              <div className={styles.filaFiltroCampo}>
+                <Field label="Categoria">
+                  <Dropdown
+                    value={categoriaId}
+                    options={opcoesCategoria}
+                    onValueChange={(valor) => {
+                      setCategoriaId(valor);
+                      setPaginaLista(1);
+                    }}
+                  />
+                </Field>
+              </div>
+
+              <div className={styles.filaFiltroCampo}>
+                <Field label="Atendente">
+                  <Dropdown
+                    value={atendente}
+                    options={opcoesAtendente}
+                    onValueChange={(valor) => {
+                      setAtendente(valor);
+                      setPaginaLista(1);
+                    }}
+                  />
+                </Field>
+              </div>
             </div>
           </div>
 
@@ -608,9 +674,14 @@ export function FilaAtendimentoPage({
             <button
               key={item.value}
               type="button"
-              className={`${styles.modoVisualizacaoBtn} ${
-                modo === item.value ? styles.modoVisualizacaoBtnAtivo : ""
-              }`}
+              className={[
+                styles.modoVisualizacaoBtn,
+                modo === item.value ? styles.modoVisualizacaoBtnAtivo : "",
+                /* Kanban de 5 colunas não cabe no celular: a opção some lá. */
+                item.value === "kanban" ? styles.modoVisualizacaoBtnKanban : "",
+              ]
+                .filter(Boolean)
+                .join(" ")}
               onClick={() => setModo(item.value)}
             >
               <Icon size={15} />
@@ -643,63 +714,76 @@ export function FilaAtendimentoPage({
       ) : modo === "lista" ? (
         <Card>
           <Stack gap={16}>
-            <Table>
-              <TableHead>
-                <TableRow>
-                  <TableHeaderCell>Nº</TableHeaderCell>
-                  <TableHeaderCell>Título</TableHeaderCell>
-                  {colunasDaTabela.map((coluna) => (
-                    <TableHeaderCell key={coluna.chave}>{coluna.rotulo}</TableHeaderCell>
-                  ))}
-                  <TableHeaderCell align="center" className={styles.colunaAcoesFixa}>
-                    <DropdownMenu
-                      label="Escolher colunas da tabela"
-                      heading="Colunas da tabela"
-                      triggerIcon={<Settings aria-hidden="true" />}
-                      items={itensMenuColunas}
-                    />
-                  </TableHeaderCell>
-                </TableRow>
-              </TableHead>
+            {/* Celular: cartões (a tabela mostrava só nº e título, o resto ficava fora da tela). */}
+            <div className={styles.somenteCelular}>
+              <ChamadoCartoes
+                chamados={itensPaginaLista}
+                origem="atender"
+                detalhe={(chamado) =>
+                  [chamado.solicitanteNome, chamado.atendenteNome ?? "sem atendente"].filter(Boolean).join(" · ")
+                }
+              />
+            </div>
 
-              <TableBody>
-                {itensPaginaLista.map((chamado) => (
-                  <TableRow
-                    key={chamado.id}
-                    style={{ cursor: "pointer" }}
-                    onClick={() => router.push(`/chamados/${chamado.numero}?origem=atender`)}
-                  >
-                    <TableCell>
-                      {chamado.temInteracaoNova ? (
-                        <span
-                          className={styles.numeroComInteracaoNova}
-                          title="Tem interação nova que você ainda não viu"
-                        >
-                          <span className={styles.pontoInteracaoNova} aria-hidden="true" />#
-                          {chamado.numero}
-                        </span>
-                      ) : (
-                        `#${chamado.numero}`
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <TextoCelula texto={chamado.titulo} largo />
-                    </TableCell>
-                    {colunasDaTabela.map((coluna) => {
-                      const valor = coluna.valor(chamado, nomeEmpresaPorCodigo);
-                      return (
-                        <TableCell key={coluna.chave}>
-                          {typeof valor === "string" ? <TextoCelula texto={valor} /> : valor}
-                        </TableCell>
-                      );
-                    })}
-                    <TableCell align="center" className={styles.colunaAcoesFixa}>
-                      <ExportarChamadoAcoes numero={chamado.numero} />
-                    </TableCell>
+            <div className={styles.somenteDesktop}>
+              <Table>
+                <TableHead>
+                  <TableRow>
+                    <TableHeaderCell>Nº</TableHeaderCell>
+                    <TableHeaderCell>Título</TableHeaderCell>
+                    {colunasDaTabela.map((coluna) => (
+                      <TableHeaderCell key={coluna.chave}>{coluna.rotulo}</TableHeaderCell>
+                    ))}
+                    <TableHeaderCell align="center" className={styles.colunaAcoesFixa}>
+                      <DropdownMenu
+                        label="Escolher colunas da tabela"
+                        heading="Colunas da tabela"
+                        triggerIcon={<Settings aria-hidden="true" />}
+                        items={itensMenuColunas}
+                      />
+                    </TableHeaderCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHead>
+
+                <TableBody>
+                  {itensPaginaLista.map((chamado) => (
+                    <TableRow
+                      key={chamado.id}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => router.push(`/chamados/${chamado.numero}?origem=atender`)}
+                    >
+                      <TableCell>
+                        {chamado.temInteracaoNova ? (
+                          <span
+                            className={styles.numeroComInteracaoNova}
+                            title="Tem interação nova que você ainda não viu"
+                          >
+                            <span className={styles.pontoInteracaoNova} aria-hidden="true" />#
+                            {chamado.numero}
+                          </span>
+                        ) : (
+                          `#${chamado.numero}`
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <TextoCelula texto={chamado.titulo} largo />
+                      </TableCell>
+                      {colunasDaTabela.map((coluna) => {
+                        const valor = coluna.valor(chamado, nomeEmpresaPorCodigo);
+                        return (
+                          <TableCell key={coluna.chave}>
+                            {typeof valor === "string" ? <TextoCelula texto={valor} /> : valor}
+                          </TableCell>
+                        );
+                      })}
+                      <TableCell align="center" className={styles.colunaAcoesFixa}>
+                        <ExportarChamadoAcoes numero={chamado.numero} />
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
 
             <Pagination
               page={paginaLista}

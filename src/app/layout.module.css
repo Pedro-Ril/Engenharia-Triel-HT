@@ -69,6 +69,14 @@
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.2);
   }
 
+  /*
+   * O botão do menu é fixo no canto (top 14 + 40 de altura): sem este
+   * respiro ele cobria as primeiras letras do título de toda página.
+   */
+  .content {
+    padding-top: 46px;
+  }
+
   .menuBackdrop.aberto {
     display: block;
     position: fixed;

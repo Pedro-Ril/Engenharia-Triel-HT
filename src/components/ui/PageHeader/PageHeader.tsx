@@ -3,7 +3,8 @@ import styles from "./PageHeader.module.css";
 
 interface PageHeaderProps {
   title: string;
-  description?: string;
+  /* Texto, ou um trecho com marcação (ex.: versão curta para o celular). */
+  description?: ReactNode;
   actions?: ReactNode;
 }
 

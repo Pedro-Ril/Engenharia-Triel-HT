@@ -374,6 +374,65 @@
   color: var(--danger-text);
 }
 
+/* Dedo precisa de alvo maior que o "x" de 20px. */
+@media (pointer: coarse) {
+  .copiaChipRemover {
+    width: 30px;
+    height: 30px;
+  }
+}
+
+/* Trecho de dica que só faz sentido com teclado/mouse (Ctrl+V, arrastar...). */
+@media (pointer: coarse) {
+  .somenteMouse {
+    display: none;
+  }
+}
+
+/* Ação principal no celular: botão na largura toda. */
+.botaoLargo {
+  width: 100%;
+  justify-content: center;
+}
+
+/* "+ Adicionar pessoas em cópia": abre o campo só quando alguém quer. */
+.linkAdicionar {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 4px;
+
+  border: none;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.linkAdicionar:hover {
+  text-decoration: underline;
+}
+
+/* Botão de enviar preso ao pé da tela no celular (formulários longos). */
+@media (max-width: 640px) {
+  .barraEnviar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    margin: 0 -16px -16px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--border);
+    background: var(--bg-surface);
+  }
+
+  .barraEnviar > * {
+    flex: 1;
+  }
+}
+
 /* Pessoa escolhida (abrir em nome de / trocar solicitante): nome + departamento/e-mail para conferir. */
 /* Fila: coluna Atendente com "+N" atendentes adicionais (lista no tooltip). */
 .atendentesCelula {
@@ -411,6 +470,123 @@
 .textoSemValor {
   color: var(--text-muted);
   font-size: 0.9rem;
+}
+
+/*
+ * Mesma informação em dois formatos: tabela no computador, cartões no
+ * celular (ver ChamadoCartoes). Troca só por CSS -- nada muda na
+ * renderização do servidor, então não há diferença de hidratação.
+ */
+.somenteCelular,
+.somenteCelularInline {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .somenteDesktop,
+  .somenteDesktopInline {
+    display: none;
+  }
+
+  .somenteCelular {
+    display: block;
+  }
+
+  .somenteCelularInline {
+    display: inline;
+  }
+
+  /* Detalhe do chamado: a conversa sobe logo depois de "Ações"; dados, cópia e pausas vão para baixo dela. */
+  .depoisDaConversaNoCelular {
+    order: 1;
+  }
+
+  /*
+   * !important: vai junto de classes de layout (Stack, grids do dashboard)
+   * que também definem display -- sem ele, ganhava quem viesse depois no CSS.
+   */
+  .recolhidoNoCelular {
+    display: none !important;
+  }
+}
+
+/* Dashboard: indicadores em 4 colunas; 2 no tablet/celular (1 por linha ficava longo demais). */
+.dashboardIndicadores {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 900px) {
+  .dashboardIndicadores {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+}
+
+.dashboardMaisGraficos {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.dashboardFiltrosAbertos {
+  margin-top: 0;
+}
+
+@media (max-width: 640px) {
+  .dashboardFiltrosAbertos {
+    margin-top: 12px;
+  }
+}
+
+/* "Ver mais gráficos": só no celular. */
+.botaoVerMaisCelular {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .botaoVerMaisCelular {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+    padding: 8px 14px;
+
+    border: 1px solid var(--border-input);
+    border-radius: 12px;
+    background: var(--bg-surface);
+    color: var(--text-soft);
+    font-size: 14px;
+    font-weight: 600;
+    text-align: center;
+    cursor: pointer;
+  }
+}
+
+/* Botão "Mostrar/Ocultar" do card recolhível: só existe no celular. */
+.botaoRecolherCelular {
+  display: none;
+}
+
+@media (max-width: 640px) {
+  .botaoRecolherCelular {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 36px;
+    padding: 0 12px;
+
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--bg-surface);
+    color: var(--text-soft);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
 }
 
 /* Card "Dados do chamado": blocos Atendimento / Solicitante / Equipamento. */
@@ -538,6 +714,22 @@
   align-items: flex-start;
 }
 
+/* Celular: campo na largura toda e o(s) botão(ões) embaixo -- lado a lado o campo ficava espremido. */
+@media (max-width: 640px) {
+  .campoComBotao {
+    flex-wrap: wrap;
+  }
+
+  .campoComBotao > :first-child {
+    flex: 1 1 100%;
+  }
+
+  .campoComBotao > :not(:first-child) {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+}
+
 .filaFiltros {
   display: flex;
   gap: 12px;
@@ -547,6 +739,77 @@
 
 .filaFiltroCampo {
   min-width: 160px;
+}
+
+/* No computador a busca fica por último, ocupando o que sobrar da linha. */
+.filaFiltroBusca {
+  order: 1;
+  flex: 1;
+}
+
+/* Agrupa os filtros só para o celular recolher: no computador é como se não existisse. */
+.filaFiltrosExtras {
+  display: contents;
+}
+
+.filaBotaoFiltros {
+  display: none;
+}
+
+.filaAtalhos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .filaFiltros {
+    align-items: stretch;
+  }
+
+  .filaFiltroBusca {
+    order: 0;
+    flex: 1 1 100%;
+    min-width: 0;
+  }
+
+  .filaBotaoFiltros {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    min-height: 44px;
+
+    border: 1px solid var(--border-input);
+    border-radius: 12px;
+    background: var(--bg-surface);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .filaBotaoFiltros[aria-expanded="true"] {
+    border-color: var(--primary-soft-border);
+    background: var(--primary-soft);
+    color: var(--primary);
+  }
+
+  .filaFiltrosExtras {
+    display: none;
+  }
+
+  .filaFiltrosExtrasAbertos {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+    width: 100%;
+  }
+
+  .filaFiltrosExtras .filaFiltroCampo {
+    min-width: 0;
+  }
 }
 
 .modoVisualizacao {
@@ -583,6 +846,11 @@
 @media (max-width: 640px) {
   .modoVisualizacao {
     flex-wrap: wrap;
+  }
+
+  /* Kanban de 5 colunas não cabe no celular. */
+  .modoVisualizacaoBtnKanban {
+    display: none;
   }
 }
 

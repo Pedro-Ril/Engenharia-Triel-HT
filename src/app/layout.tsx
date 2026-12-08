@@ -1,3 +1,4 @@
+import type { Metadata, Viewport } from "next";
 import { cookies } from "next/headers";
 
 import "./globals.css";
@@ -15,9 +16,26 @@ import type { TemaPreferencia } from "@/modules/minha-conta/types/minhaConta.typ
 
 const TEMAS_VALIDOS: TemaPreferencia[] = ["claro", "escuro", "sistema"];
 
-export const metadata = {
+export const metadata: Metadata = {
   title: "Portal Grupo Triel-HT",
   description: "Portal interno Grupo Triel-HT",
+  /* Ícone e nome do atalho na tela inicial do iPhone (o Android lê o manifest.ts). */
+  icons: {
+    apple: "/icones/apple-touch-icon.png",
+  },
+  appleWebApp: {
+    capable: true,
+    title: "Portal Triel",
+    statusBarStyle: "default",
+  },
+};
+
+/* Cor da barra do navegador/app no celular, acompanhando o tema. */
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#b71c1c" },
+    { media: "(prefers-color-scheme: dark)", color: "#180505" },
+  ],
 };
 
 export default async function RootLayout({

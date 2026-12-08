@@ -291,6 +291,22 @@ textarea {
   color: inherit;
 }
 
+/*
+ * Celular/tablet: o Safari do iPhone dá zoom sozinho ao focar um campo com
+ * letra menor que 16px (os campos do portal usam 14-15px) -- a tela
+ * "pulava" a cada toque. Em tela de toque, todo campo de digitação fica
+ * com 16px -- !important porque precisa ganhar das classes dos CSS
+ * Modules de cada componente, e é uma regra que vale sem exceção.
+ */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select,
+  [contenteditable="true"] {
+    font-size: 16px !important;
+  }
+}
+
 a {
   color: inherit;
   text-decoration: none;

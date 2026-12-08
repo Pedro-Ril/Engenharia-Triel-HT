@@ -8,6 +8,7 @@ import {
 } from "react";
 import {
   AlertCircle,
+  Camera,
   FileText,
   Images,
   UploadCloud,
@@ -41,6 +42,12 @@ interface FileUploadProps {
    * cada. No iPhone abre a Fototeca, também com vários. Exige `multiple`.
    */
   botaoGaleria?: boolean;
+  /*
+   * Botão "Tirar foto", só em tela de toque: abre direto a câmera traseira
+   * (capture="environment") -- no celular o mais comum é fotografar o
+   * equipamento ou a tela com erro. A foto entra na mesma lista de arquivos.
+   */
+  botaoCamera?: boolean;
   files?: File[];
   hasError?: boolean;
   onFilesChange?: (files: File[]) => void;
@@ -111,6 +118,7 @@ export function FileUpload({
   maxSizeMB = 10,
   limiteTexto,
   botaoGaleria = false,
+  botaoCamera = false,
   files,
   hasError = false,
   onFilesChange,
@@ -118,6 +126,8 @@ export function FileUpload({
 }: FileUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const galeriaRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const mostrarGaleria = botaoGaleria && multiple;
 
   const [internalFiles, setInternalFiles] =
     useState<File[]>([]);
@@ -286,8 +296,12 @@ export function FileUpload({
               {label}
             </strong>
 
-            <span className={styles.description}>
+            {/* Em tela de toque não há o que arrastar: o texto muda. */}
+            <span className={`${styles.description} ${styles.descricaoMouse}`}>
               {description}
+            </span>
+            <span className={`${styles.description} ${styles.descricaoToque}`}>
+              Toque para escolher arquivos.
             </span>
 
             <span className={styles.rules}>
@@ -297,33 +311,66 @@ export function FileUpload({
         </button>
       </div>
 
-      {botaoGaleria && multiple && (
-        <>
-          <input
-            ref={galeriaRef}
-            id={`${id}-galeria`}
-            type="file"
-            accept="image/*,video/*"
-            multiple
-            disabled={disabled}
-            className={styles.input}
-            tabIndex={-1}
-            aria-hidden="true"
-            onChange={handleInputChange}
-          />
-          <button
-            type="button"
-            className={styles.galeriaButton}
-            disabled={disabled}
-            onClick={() => galeriaRef.current?.click()}
-          >
-            <Images aria-hidden="true" />
-            <span className={styles.galeriaTexto}>
-              <strong>Fotos e vídeos da galeria</strong>
-              <span>Toque em várias de uma vez</span>
-            </span>
-          </button>
-        </>
+      {(mostrarGaleria || botaoCamera) && (
+        <div className={styles.botoesToque}>
+          {botaoCamera && (
+            <>
+              <input
+                ref={cameraRef}
+                id={`${id}-camera`}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                disabled={disabled}
+                className={styles.input}
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={handleInputChange}
+              />
+              <button
+                type="button"
+                className={styles.galeriaButton}
+                disabled={disabled}
+                onClick={() => cameraRef.current?.click()}
+              >
+                <Camera aria-hidden="true" />
+                <span className={styles.galeriaTexto}>
+                  <strong>Tirar foto</strong>
+                  <span>Abre a câmera</span>
+                </span>
+              </button>
+            </>
+          )}
+
+          {mostrarGaleria && (
+            <>
+              <input
+                ref={galeriaRef}
+                id={`${id}-galeria`}
+                type="file"
+                accept="image/*,video/*"
+                multiple
+                disabled={disabled}
+                className={styles.input}
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={handleInputChange}
+              />
+              <button
+                type="button"
+                className={styles.galeriaButton}
+                disabled={disabled}
+                onClick={() => galeriaRef.current?.click()}
+              >
+                <Images aria-hidden="true" />
+                <span className={styles.galeriaTexto}>
+                  <strong>Galeria</strong>
+                  <span>Várias de uma vez</span>
+                </span>
+              </button>
+            </>
+          )}
+        </div>
       )}
 
       {errorMessage && (

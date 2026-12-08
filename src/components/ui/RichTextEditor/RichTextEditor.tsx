@@ -100,6 +100,12 @@ interface RichTextEditorProps {
    */
   recursosAvancados?: boolean;
   /*
+   * No celular, a barra fica só com o essencial (negrito, itálico, listas,
+   * link, imagem, desfazer) -- duas linhas de botões ocupavam meia tela.
+   * Opcional: o Bloco de Notas, por exemplo, continua com tudo.
+   */
+  barraCompactaNoCelular?: boolean;
+  /*
    * Edição ao vivo (Bloco de Notas compartilhado): o texto passa a morar
    * no documento Yjs, sincronizado pelo provedor com quem mais estiver na
    * página -- `value` deixa de mandar no conteúdo (só serve para semear).
@@ -142,17 +148,21 @@ function ToolbarButton({
   active,
   disabled,
   label,
+  essencial,
   children,
 }: {
   onClick: () => void;
   active?: boolean;
   disabled?: boolean;
   label: string;
+  /* Continua na barra compacta do celular (ver barraCompactaNoCelular). */
+  essencial?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
+      data-essencial={essencial || undefined}
       className={`${styles.toolbarButton} ${active ? styles.toolbarButtonAtivo : ""}`}
       /*
        * Não deixa o clique tirar o foco do texto: o editor só recupera o
@@ -181,6 +191,7 @@ export function RichTextEditor({
   alturaMinima,
   imagemUpload,
   recursosAvancados = false,
+  barraCompactaNoCelular = false,
   colaboracao,
 }: RichTextEditorProps) {
   const [enviandoImagem, setEnviandoImagem] = useState(false);
@@ -450,9 +461,10 @@ export function RichTextEditor({
         />
       )}
 
-      <div className={styles.toolbar}>
+      <div className={`${styles.toolbar} ${barraCompactaNoCelular ? styles.toolbarCompacta : ""}`}>
         <ToolbarButton
           label="Negrito"
+          essencial
           active={estado?.bold}
           disabled={disabled}
           onClick={() => editor.chain().focus().toggleBold().run()}
@@ -462,6 +474,7 @@ export function RichTextEditor({
 
         <ToolbarButton
           label="Itálico"
+          essencial
           active={estado?.italic}
           disabled={disabled}
           onClick={() => editor.chain().focus().toggleItalic().run()}
@@ -579,6 +592,7 @@ export function RichTextEditor({
 
         <ToolbarButton
           label="Lista com marcadores"
+          essencial
           active={estado?.bulletList}
           disabled={disabled}
           onClick={() => editor.chain().focus().toggleBulletList().run()}
@@ -588,6 +602,7 @@ export function RichTextEditor({
 
         <ToolbarButton
           label="Lista numerada"
+          essencial
           active={estado?.orderedList}
           disabled={disabled}
           onClick={() => editor.chain().focus().toggleOrderedList().run()}
@@ -661,6 +676,7 @@ export function RichTextEditor({
 
         <ToolbarButton
           label="Link"
+          essencial
           active={estado?.link}
           disabled={disabled}
           onClick={inserirLink}
@@ -670,6 +686,7 @@ export function RichTextEditor({
 
         <ToolbarButton
           label="Imagem"
+          essencial
           disabled={disabled || enviandoImagem}
           onClick={inserirImagem}
         >
@@ -740,6 +757,7 @@ export function RichTextEditor({
 
         <ToolbarButton
           label="Desfazer"
+          essencial
           disabled={disabled || !estado?.podeDesfazer}
           onClick={() => editor.chain().focus().undo().run()}
         >

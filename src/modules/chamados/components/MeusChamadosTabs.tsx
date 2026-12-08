@@ -18,6 +18,8 @@ import {
 
 import type { ChamadoResumo } from "../types/chamados.types";
 import { PrioridadeBadge, StatusBadge } from "./ChamadoBadges";
+import { ChamadoCartoes } from "./ChamadoCartoes";
+import styles from "./Chamados.module.css";
 import { ExportarChamadoAcoes } from "./ExportarChamadoAcoes";
 
 interface MeusChamadosTabsProps {
@@ -44,45 +46,58 @@ function TabelaChamados({ chamados, mensagemVazia }: { chamados: ChamadoResumo[]
   }
 
   return (
-    <Card>
-      <Table>
-        <TableHead>
-          <TableRow>
-            <TableHeaderCell>Nº</TableHeaderCell>
-            <TableHeaderCell>Título</TableHeaderCell>
-            <TableHeaderCell>Setor</TableHeaderCell>
-            <TableHeaderCell>Categoria</TableHeaderCell>
-            <TableHeaderCell>Status</TableHeaderCell>
-            <TableHeaderCell>Prioridade</TableHeaderCell>
-            <TableHeaderCell>Atualizado em</TableHeaderCell>
-            <TableHeaderCell align="center">Ações</TableHeaderCell>
-          </TableRow>
-        </TableHead>
+    <>
+      {/* Celular: cartões (a tabela cortava o status para fora da tela). */}
+      <div className={styles.somenteCelular}>
+        <ChamadoCartoes
+          chamados={chamados}
+          origem="meus"
+          detalhe={(chamado) => [chamado.setorNome, chamado.categoriaNome].filter(Boolean).join(" · ")}
+        />
+      </div>
 
-        <TableBody>
-          {chamados.map((chamado) => (
-            <TableRow key={chamado.id}>
-              <TableCell>
-                <Link href={`/chamados/${chamado.numero}?origem=meus`}>#{chamado.numero}</Link>
-              </TableCell>
-              <TableCell>{chamado.titulo}</TableCell>
-              <TableCell>{chamado.setorNome}</TableCell>
-              <TableCell>{chamado.categoriaNome ?? "—"}</TableCell>
-              <TableCell>
-                <StatusBadge status={chamado.status} motivoPausa={chamado.motivoPausa} />
-              </TableCell>
-              <TableCell>
-                <PrioridadeBadge prioridade={chamado.prioridade} />
-              </TableCell>
-              <TableCell>{formatarData(chamado.atualizadoEm)}</TableCell>
-              <TableCell align="center">
-                <ExportarChamadoAcoes numero={chamado.numero} />
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
-    </Card>
+      <div className={styles.somenteDesktop}>
+        <Card>
+          <Table>
+            <TableHead>
+              <TableRow>
+                <TableHeaderCell>Nº</TableHeaderCell>
+                <TableHeaderCell>Título</TableHeaderCell>
+                <TableHeaderCell>Setor</TableHeaderCell>
+                <TableHeaderCell>Categoria</TableHeaderCell>
+                <TableHeaderCell>Status</TableHeaderCell>
+                <TableHeaderCell>Prioridade</TableHeaderCell>
+                <TableHeaderCell>Atualizado em</TableHeaderCell>
+                <TableHeaderCell align="center">Ações</TableHeaderCell>
+              </TableRow>
+            </TableHead>
+
+            <TableBody>
+              {chamados.map((chamado) => (
+                <TableRow key={chamado.id}>
+                  <TableCell>
+                    <Link href={`/chamados/${chamado.numero}?origem=meus`}>#{chamado.numero}</Link>
+                  </TableCell>
+                  <TableCell>{chamado.titulo}</TableCell>
+                  <TableCell>{chamado.setorNome}</TableCell>
+                  <TableCell>{chamado.categoriaNome ?? "—"}</TableCell>
+                  <TableCell>
+                    <StatusBadge status={chamado.status} motivoPausa={chamado.motivoPausa} />
+                  </TableCell>
+                  <TableCell>
+                    <PrioridadeBadge prioridade={chamado.prioridade} />
+                  </TableCell>
+                  <TableCell>{formatarData(chamado.atualizadoEm)}</TableCell>
+                  <TableCell align="center">
+                    <ExportarChamadoAcoes numero={chamado.numero} />
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </Card>
+      </div>
+    </>
   );
 }
 

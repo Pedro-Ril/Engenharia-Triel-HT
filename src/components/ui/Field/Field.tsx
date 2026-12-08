@@ -6,7 +6,8 @@ interface FieldProps {
   label: string;
   htmlFor?: string;
   required?: boolean;
-  hint?: string;
+  /* Texto, ou um trecho com marcação (ex.: parte que só aparece no computador). */
+  hint?: ReactNode;
   error?: string;
   highlighted?: boolean;
   children: ReactNode;

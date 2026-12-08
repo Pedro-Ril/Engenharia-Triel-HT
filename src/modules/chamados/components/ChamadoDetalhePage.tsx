@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import {
   ArrowRightLeft,
   Building2,
   CheckCircle2,
+  ChevronDown,
   ClipboardList,
   Lock,
   Package,
@@ -29,6 +30,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DateInput } from "@/components/ui/DateInput";
 import { Dropdown } from "@/components/ui/Dropdown";
+import { DropdownMenu, type DropdownMenuItem } from "@/components/ui/DropdownMenu";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { Textarea } from "@/components/ui/Textarea";
 import { Field } from "@/components/ui/Field";
@@ -72,6 +74,7 @@ import { LIMITE_TEXTO_MENSAGEM, mensagemVazia, useImagensColadas } from "../util
 import { PrioridadeBadge, PRIORIDADE_LABELS, StatusBadge } from "./ChamadoBadges";
 import styles from "./Chamados.module.css";
 import { ExportarChamadoAcoes } from "./ExportarChamadoAcoes";
+import { formatarTempoRelativo } from "../utils/tempoRelativo";
 import { PatrimonioErpInput } from "./PatrimonioErpInput";
 import { PausaChamadoModal } from "./PausaChamadoModal";
 import { PreencherDadosSolicitanteModal } from "./PreencherDadosSolicitanteModal";
@@ -344,6 +347,8 @@ export function ChamadoDetalhePage({
   const [preenchendoDados, setPreenchendoDados] = useState(false);
   const [modalPausa, setModalPausa] = useState<"pausar" | "retomar" | null>(null);
   const [salvandoAtendentes, setSalvandoAtendentes] = useState(false);
+  /* Celular: "Dados do chamado" começa recolhido (no computador fica sempre aberto). */
+  const [dadosAbertosCelular, setDadosAbertosCelular] = useState(false);
   const [erroAtendentes, setErroAtendentes] = useState<string | null>(null);
 
   const [transferenciaAberta, setTransferenciaAberta] = useState(false);
@@ -640,6 +645,64 @@ export function ChamadoDetalhePage({
    */
   const acoesDeFluxo = ehAdministrador || podeResponder;
 
+  /*
+   * Celular: as mesmas ações do card, divididas em principais (botão largo,
+   * o próximo passo natural) e secundárias (menu "Mais ações"). Mesmas
+   * regras de quando cada uma aparece que os botões do computador abaixo.
+   */
+  type AcaoCelular = {
+    value: string;
+    label: string;
+    icon: ReactNode;
+    onSelect: () => void;
+    variante?: "primary" | "secondary";
+    carregando?: boolean;
+    danger?: boolean;
+  };
+
+  const acoesCelular: (AcaoCelular & { principal: boolean })[] = [];
+  if (acoesDeFluxo && podeAceitar) {
+    acoesCelular.push({ value: "aceitar", label: "Aceitar chamado", icon: <UserCheck size={16} />, principal: true, carregando: executandoAcao === "aceitar", onSelect: () => executarAcao("aceitar", aceitarChamado) });
+  }
+  if (acoesDeFluxo && podeRetomar) {
+    acoesCelular.push({ value: "retomar", label: "Retomar chamado", icon: <PlayCircle size={16} />, principal: true, onSelect: () => setModalPausa("retomar") });
+  }
+  if (acoesDeFluxo && aguardandoConfirmacao) {
+    acoesCelular.push({ value: "confirmar", label: "Confirmar resolução", icon: <CheckCircle2 size={16} />, principal: true, carregando: executandoAcao === "confirmar-resolucao", onSelect: () => executarAcao("confirmar-resolucao", confirmarResolucaoChamado) });
+  }
+  if (acoesDeFluxo && podeMarcarResolvido) {
+    /* Já com atendente, resolver é o próximo passo; antes de aceitar, fica no menu. */
+    acoesCelular.push({ value: "resolver", label: "Marcar como resolvido", icon: <CheckCircle2 size={16} />, principal: !podeAceitar, variante: "secondary", carregando: executandoAcao === "marcar-resolvido", onSelect: () => executarAcao("marcar-resolvido", marcarChamadoComoResolvido) });
+  }
+  if (acoesDeFluxo && podePausar) {
+    acoesCelular.push({ value: "pausar", label: "Pausar chamado", icon: <PauseCircle size={16} />, principal: false, onSelect: () => setModalPausa("pausar") });
+  }
+  if (acoesDeFluxo && podeReabrir) {
+    /* Aguardando confirmação, reabrir é a alternativa direta a confirmar. */
+    acoesCelular.push({ value: "reabrir", label: "Reabrir chamado", icon: <RotateCcw size={16} />, principal: aguardandoConfirmacao, variante: "secondary", carregando: executandoAcao === "reabrir", onSelect: () => setConfirmandoReabrir(true) });
+  }
+  if (acoesDeFluxo && podeFechar) {
+    acoesCelular.push({ value: "fechar", label: "Fechar chamado", icon: <Lock size={16} />, principal: true, variante: "secondary", carregando: executandoAcao === "fechar", onSelect: () => executarAcao("fechar", fecharChamado) });
+  }
+  if (acoesDeFluxo && podeTransferir) {
+    acoesCelular.push({ value: "transferir", label: "Transferir chamado", icon: <ArrowRightLeft size={16} />, principal: false, onSelect: abrirTransferencia });
+  }
+  if (ehAdministrador) {
+    acoesCelular.push({ value: "excluir", label: "Excluir chamado", icon: <Trash2 size={16} />, principal: false, danger: true, onSelect: () => setConfirmandoExcluir(true) });
+  }
+
+  const acoesPrincipaisCelular = acoesCelular.filter((acao) => acao.principal);
+  const acoesSecundariasCelular: DropdownMenuItem[] = acoesCelular
+    .filter((acao) => !acao.principal)
+    .map((acao) => ({
+      value: acao.value,
+      label: acao.label,
+      icon: acao.icon,
+      danger: acao.danger,
+      separatorBefore: acao.danger,
+      onSelect: acao.onSelect,
+    }));
+
   const transferenciaSemAlteracao =
     novoSetorId === chamado.setorId &&
     (novoAtendenteId || null) === chamado.atendenteUsuarioId;
@@ -654,23 +717,34 @@ export function ChamadoDetalhePage({
   const precisaAceitarAntes =
     chamado.ehAtendente && !chamado.ehDono && !chamado.atendenteUsuarioId;
 
+  const descricaoCompletaCabecalho = `Nº ${chamado.numero} · ${chamado.setorNome}${
+    chamado.categoriaNome ? ` · ${chamado.categoriaNome}` : ""
+  }${chamado.empresa ? ` · ${chamado.empresaNome ?? chamado.empresa}` : ""}${
+    chamado.unidade ? ` · ${chamado.unidade}` : ""
+  }${
+    chamado.patrimonio
+      ? ` · Patrimônio ${chamado.patrimonio}${chamado.patrimonioDescricao ? ` (${chamado.patrimonioDescricao})` : ""}`
+      : ""
+  } · aberto por ${chamado.solicitanteNome}${
+    chamado.criadoPorNome ? ` (registrado por ${chamado.criadoPorNome})` : ""
+  } em ${formatarData(chamado.criadoEm)}`;
+
   return (
     <PageContainer>
       <PageHeader
         title={chamado.titulo}
-        description={`Nº ${chamado.numero} · ${chamado.setorNome}${
-          chamado.categoriaNome ? ` · ${chamado.categoriaNome}` : ""
-        }${
-          chamado.empresa ? ` · ${chamado.empresaNome ?? chamado.empresa}` : ""
-        }${
-          chamado.unidade ? ` · ${chamado.unidade}` : ""
-        }${
-          chamado.patrimonio
-            ? ` · Patrimônio ${chamado.patrimonio}${chamado.patrimonioDescricao ? ` (${chamado.patrimonioDescricao})` : ""}`
-            : ""
-        } · aberto por ${chamado.solicitanteNome}${
-          chamado.criadoPorNome ? ` (registrado por ${chamado.criadoPorNome})` : ""
-        } em ${formatarData(chamado.criadoEm)}`}
+        description={
+          <>
+            {/* Celular: só o essencial -- o resto está em "Dados do chamado". */}
+            <span className={styles.somenteCelularInline}>
+              Nº {chamado.numero} · {chamado.setorNome} · aberto por {chamado.solicitanteNome}{" "}
+              <time dateTime={chamado.criadoEm} suppressHydrationWarning>
+                {formatarTempoRelativo(chamado.criadoEm)}
+              </time>
+            </span>
+            <span className={styles.somenteDesktopInline}>{descricaoCompletaCabecalho}</span>
+          </>
+        }
         actions={
           <Stack direction="row" gap={8}>
             <StatusBadge status={chamado.status} motivoPausa={chamado.motivoPausa} />
@@ -678,7 +752,6 @@ export function ChamadoDetalhePage({
           </Stack>
         }
       />
-
       <Breadcrumb items={breadcrumbItems} />
 
       {erro && <Alert variant="danger">{erro}</Alert>}
@@ -709,94 +782,144 @@ export function ChamadoDetalhePage({
 
       {/* Sempre aparece: "Exportar" vale para qualquer pessoa que vê o chamado. */}
       <Card title="Ações">
-        <Stack direction="row" gap={10} wrap>
-          {acoesDeFluxo && podeAceitar && (
-            <Button
-              onClick={() => executarAcao("aceitar", aceitarChamado)}
-              loading={executandoAcao === "aceitar"}
-            >
-              <UserCheck size={16} />
-              Aceitar chamado
-            </Button>
-          )}
+        {/*
+          Celular: a ação principal do momento em botão largo; o resto num
+          menu "Mais ações" (5 botões empilhados ocupavam a tela inteira).
+        */}
+        <div className={styles.somenteCelular}>
+          <Stack gap={10}>
+            {acoesPrincipaisCelular.map((acao) => (
+              <Button
+                key={acao.value}
+                variant={acao.variante}
+                onClick={acao.onSelect}
+                loading={acao.carregando}
+                className={styles.botaoLargo}
+              >
+                {acao.icon}
+                {acao.label}
+              </Button>
+            ))}
 
-          {acoesDeFluxo && podeMarcarResolvido && (
-            <Button
-              variant="secondary"
-              onClick={() => executarAcao("marcar-resolvido", marcarChamadoComoResolvido)}
-              loading={executandoAcao === "marcar-resolvido"}
-            >
-              <CheckCircle2 size={16} />
-              Marcar como resolvido
-            </Button>
-          )}
+            <Stack direction="row" gap={10}>
+              {acoesSecundariasCelular.length > 0 && (
+                <DropdownMenu
+                  triggerText="Mais ações"
+                  align="start"
+                  items={acoesSecundariasCelular}
+                />
+              )}
+              <ExportarChamadoAcoes numero={chamado.numero} chamado={chamado} aparencia="botoes" />
+            </Stack>
+          </Stack>
+        </div>
 
-          {acoesDeFluxo && podePausar && (
-            <Button variant="secondary" onClick={() => setModalPausa("pausar")}>
-              <PauseCircle size={16} />
-              Pausar chamado
-            </Button>
-          )}
+        <div className={styles.somenteDesktop}>
+          <Stack direction="row" gap={10} wrap>
+            {acoesDeFluxo && podeAceitar && (
+              <Button
+                onClick={() => executarAcao("aceitar", aceitarChamado)}
+                loading={executandoAcao === "aceitar"}
+              >
+                <UserCheck size={16} />
+                Aceitar chamado
+              </Button>
+            )}
 
-          {acoesDeFluxo && podeRetomar && (
-            <Button onClick={() => setModalPausa("retomar")}>
-              <PlayCircle size={16} />
-              Retomar chamado
-            </Button>
-          )}
+            {acoesDeFluxo && podeMarcarResolvido && (
+              <Button
+                variant="secondary"
+                onClick={() => executarAcao("marcar-resolvido", marcarChamadoComoResolvido)}
+                loading={executandoAcao === "marcar-resolvido"}
+              >
+                <CheckCircle2 size={16} />
+                Marcar como resolvido
+              </Button>
+            )}
 
-          {acoesDeFluxo && aguardandoConfirmacao && (
-            <Button
-              onClick={() => executarAcao("confirmar-resolucao", confirmarResolucaoChamado)}
-              loading={executandoAcao === "confirmar-resolucao"}
-            >
-              <CheckCircle2 size={16} />
-              Confirmar resolução
-            </Button>
-          )}
+            {acoesDeFluxo && podePausar && (
+              <Button variant="secondary" onClick={() => setModalPausa("pausar")}>
+                <PauseCircle size={16} />
+                Pausar chamado
+              </Button>
+            )}
 
-          {acoesDeFluxo && podeReabrir && (
-            <Button
-              variant="secondary"
-              onClick={() => setConfirmandoReabrir(true)}
-              loading={executandoAcao === "reabrir"}
-            >
-              <RotateCcw size={16} />
-              Reabrir chamado
-            </Button>
-          )}
+            {acoesDeFluxo && podeRetomar && (
+              <Button onClick={() => setModalPausa("retomar")}>
+                <PlayCircle size={16} />
+                Retomar chamado
+              </Button>
+            )}
 
-          {acoesDeFluxo && podeFechar && (
-            <Button
-              variant="secondary"
-              onClick={() => executarAcao("fechar", fecharChamado)}
-              loading={executandoAcao === "fechar"}
-            >
-              Fechar chamado
-            </Button>
-          )}
+            {acoesDeFluxo && aguardandoConfirmacao && (
+              <Button
+                onClick={() => executarAcao("confirmar-resolucao", confirmarResolucaoChamado)}
+                loading={executandoAcao === "confirmar-resolucao"}
+              >
+                <CheckCircle2 size={16} />
+                Confirmar resolução
+              </Button>
+            )}
 
-          {acoesDeFluxo && podeTransferir && (
-            <Button variant="secondary" onClick={abrirTransferencia}>
-              <ArrowRightLeft size={16} />
-              Transferir chamado
-            </Button>
-          )}
+            {acoesDeFluxo && podeReabrir && (
+              <Button
+                variant="secondary"
+                onClick={() => setConfirmandoReabrir(true)}
+                loading={executandoAcao === "reabrir"}
+              >
+                <RotateCcw size={16} />
+                Reabrir chamado
+              </Button>
+            )}
 
-          <ExportarChamadoAcoes numero={chamado.numero} chamado={chamado} aparencia="botoes" />
+            {acoesDeFluxo && podeFechar && (
+              <Button
+                variant="secondary"
+                onClick={() => executarAcao("fechar", fecharChamado)}
+                loading={executandoAcao === "fechar"}
+              >
+                Fechar chamado
+              </Button>
+            )}
 
-          {ehAdministrador && (
-            <Button variant="danger" onClick={() => setConfirmandoExcluir(true)}>
-              <Trash2 size={16} />
-              Excluir chamado
-            </Button>
-          )}
-        </Stack>
+            {acoesDeFluxo && podeTransferir && (
+              <Button variant="secondary" onClick={abrirTransferencia}>
+                <ArrowRightLeft size={16} />
+                Transferir chamado
+              </Button>
+            )}
+
+            <ExportarChamadoAcoes numero={chamado.numero} chamado={chamado} aparencia="botoes" />
+
+            {ehAdministrador && (
+              <Button variant="danger" onClick={() => setConfirmandoExcluir(true)}>
+                <Trash2 size={16} />
+                Excluir chamado
+              </Button>
+            )}
+          </Stack>
+        </div>
       </Card>
 
       {chamado.ehAtendente && (
-        <Card title="Dados do chamado" allowOverflow>
-          <Stack gap={18}>
+        <Card
+          title="Dados do chamado"
+          allowOverflow
+          className={styles.depoisDaConversaNoCelular}
+          actions={
+            /* Celular: o card vem recolhido -- a conversa é o que mais se usa lá. */
+            <button
+              type="button"
+              className={styles.botaoRecolherCelular}
+              aria-expanded={dadosAbertosCelular}
+              onClick={() => setDadosAbertosCelular((atual) => !atual)}
+            >
+              {dadosAbertosCelular ? "Ocultar" : "Mostrar"}
+              <ChevronDown size={16} style={{ transform: dadosAbertosCelular ? "rotate(180deg)" : undefined }} />
+            </button>
+          }
+        >
+          <Stack gap={18} className={dadosAbertosCelular ? undefined : styles.recolhidoNoCelular}>
             <section className={styles.dadosSecao}>
               <h3 className={styles.dadosSecaoTitulo}>
                 <ClipboardList size={15} />
@@ -980,6 +1103,7 @@ export function ChamadoDetalhePage({
           title="Pessoas em cópia"
           description="Recebem as respostas deste chamado por e-mail e podem acompanhar a conversa."
           allowOverflow
+          className={styles.depoisDaConversaNoCelular}
         >
           <Stack gap={16}>
             {copia.length > 0 && (
@@ -1019,6 +1143,7 @@ export function ChamadoDetalhePage({
         <Card
           title="Pausas"
           description="Tempo em que o chamado ficou parado — não conta no tempo do chamado."
+          className={styles.depoisDaConversaNoCelular}
         >
           <Stack gap={12}>
             <ul className={styles.pausasLista}>
@@ -1060,7 +1185,10 @@ export function ChamadoDetalhePage({
             {chamado.mensagens.map((mensagem) =>
               mensagem.autorTipo === "sistema" ? (
                 <p key={mensagem.id} className={styles.mensagemSistema}>
-                  {mensagem.texto} · {formatarData(mensagem.criadoEm)}
+                  {mensagem.texto} ·{" "}
+                  <time dateTime={mensagem.criadoEm} title={formatarData(mensagem.criadoEm)} suppressHydrationWarning>
+                    {formatarTempoRelativo(mensagem.criadoEm)}
+                  </time>
                 </p>
               ) : (
                 <div
@@ -1088,7 +1216,15 @@ export function ChamadoDetalhePage({
                       )}
                     </span>
 
-                    <span className={styles.mensagemData}>{formatarData(mensagem.criadoEm)}</span>
+                    {/* "há 2 h" (mais fácil de ler, cabe no celular); a data completa fica no title. */}
+                    <time
+                      className={styles.mensagemData}
+                      dateTime={mensagem.criadoEm}
+                      title={formatarData(mensagem.criadoEm)}
+                      suppressHydrationWarning
+                    >
+                      {formatarTempoRelativo(mensagem.criadoEm)}
+                    </time>
                   </div>
 
                   {mensagem.formato === "html" ? (
@@ -1130,10 +1266,16 @@ export function ChamadoDetalhePage({
 
               <Field
                 label="Responder"
-                hint={`${textoVisivel.trim().length}/${LIMITE_TEXTO_MENSAGEM} caracteres · dá para colar prints (Ctrl+V) e tabelas do Excel`}
+                hint={
+                  <>
+                    {textoVisivel.trim().length}/{LIMITE_TEXTO_MENSAGEM} caracteres
+                    <span className={styles.somenteMouse}> · dá para colar prints (Ctrl+V) e tabelas do Excel</span>
+                  </>
+                }
               >
                 <RichTextEditor
                   tabelas
+                  barraCompactaNoCelular
                   alturaMinima={120}
                   value={texto}
                   placeholder="Escreva sua mensagem..."
@@ -1146,7 +1288,14 @@ export function ChamadoDetalhePage({
               </Field>
 
               <Field label="Anexos" hint="até 10 MB por arquivo">
-                <FileUpload multiple maxSizeMB={10} files={anexos} onFilesChange={setAnexos} />
+                <FileUpload
+                  multiple
+                  botaoCamera
+                  botaoGaleria
+                  maxSizeMB={10}
+                  files={anexos}
+                  onFilesChange={setAnexos}
+                />
               </Field>
 
               {chamado.ehAtendente && (

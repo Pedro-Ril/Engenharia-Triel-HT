@@ -117,13 +117,24 @@
   line-height: 1.4;
 }
 
-/* Só em tela de toque (ver botaoGaleria em FileUpload.tsx). */
+/* Só em tela de toque (ver botaoGaleria/botaoCamera em FileUpload.tsx). */
+.botoesToque {
+  display: none;
+  margin-top: 10px;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+}
+
+.descricaoToque {
+  display: none;
+}
+
 .galeriaButton {
   width: 100%;
-  margin-top: 10px;
+  min-height: 52px;
   padding: 12px 16px;
 
-  display: none;
+  display: flex;
   align-items: center;
   gap: 12px;
 
@@ -169,8 +180,32 @@
 }
 
 @media (pointer: coarse) {
-  .galeriaButton {
-    display: flex;
+  .botoesToque {
+    display: grid;
+  }
+
+  .descricaoMouse {
+    display: none;
+  }
+
+  .descricaoToque {
+    display: inline;
+  }
+
+  /* Sem arrastar no celular, a área grande só ocupava tela. */
+  .upload,
+  .selectButton {
+    min-height: 96px;
+  }
+
+  .selectButton {
+    flex-direction: row;
+    padding: 14px 16px;
+  }
+
+  .uploadContent {
+    align-items: flex-start;
+    text-align: left;
   }
 }
 

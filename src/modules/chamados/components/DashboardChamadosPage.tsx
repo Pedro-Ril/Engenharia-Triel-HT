@@ -1,7 +1,19 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { BarChart3, Clock3, FileSpreadsheet, FileText, Headset, Home, Inbox, PauseCircle, Tv } from "lucide-react";
+import {
+  BarChart3,
+  ChevronDown,
+  Clock3,
+  FileSpreadsheet,
+  FileText,
+  Headset,
+  Home,
+  Inbox,
+  PauseCircle,
+  SlidersHorizontal,
+  Tv,
+} from "lucide-react";
 import {
   Bar,
   BarChart,
@@ -103,6 +115,11 @@ export function DashboardChamadosPage({
   const [categoriaId, setCategoriaId] = useState(filtrosIniciais?.categoriaId ?? "");
   const [dataInicial, setDataInicial] = useState(filtrosIniciais?.dataInicial ?? "");
   const [dataFinal, setDataFinal] = useState(filtrosIniciais?.dataFinal ?? "");
+  /* Celular: filtros e gráficos de recorte começam recolhidos (no computador, sempre abertos). */
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const [maisGraficos, setMaisGraficos] = useState(false);
+  const quantidadeFiltrosAtivos = [setorId, empresa, unidadeId, departamento, categoriaId, dataInicial, dataFinal]
+    .filter(Boolean).length;
 
   const [dados, setDados] = useState<EstatisticasChamados | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -591,7 +608,7 @@ export function DashboardChamadosPage({
         title="Dashboard de chamados"
         description={descricaoEscopo}
         actions={
-          <Stack direction="row" gap={8}>
+          <Stack direction="row" gap={8} wrap>
             <a href="/chamados/dashboard/tv" target="_blank" rel="noopener noreferrer">
               <Button variant="secondary">
                 <Tv size={16} />
@@ -633,60 +650,73 @@ export function DashboardChamadosPage({
       />
 
       <Card>
-        <FormGrid columns={4}>
-          <Field label="Setor">
-            <Dropdown
-              value={setorId}
-              options={opcoesSetor}
-              onValueChange={(valor) => {
-                setSetorId(valor);
-                /* Categoria de outro setor não combina com o novo filtro: volta para "Todas". */
-                const categoriaAtual = categorias.find((categoria) => categoria.id === categoriaId);
-                if (valor && categoriaAtual && categoriaAtual.setorId !== valor) {
-                  setCategoriaId("");
-                }
-              }}
-            />
-          </Field>
+        {/* Celular: os 7 filtros ocupavam uma tela inteira -- ficam atrás deste botão. */}
+        <button
+          type="button"
+          className={styles.filaBotaoFiltros}
+          aria-expanded={filtrosAbertos}
+          onClick={() => setFiltrosAbertos((atual) => !atual)}
+        >
+          <SlidersHorizontal size={16} />
+          Filtros{quantidadeFiltrosAtivos > 0 ? ` (${quantidadeFiltrosAtivos})` : ""}
+        </button>
 
-          <Field label="Empresa">
-            <Dropdown value={empresa} options={opcoesEmpresa} onValueChange={setEmpresa} />
-          </Field>
-
-          {unidades.length > 0 && (
-            <Field label="Unidade">
-              <Dropdown value={unidadeId} options={opcoesUnidade} onValueChange={setUnidadeId} />
+        <div className={filtrosAbertos ? styles.dashboardFiltrosAbertos : styles.recolhidoNoCelular}>
+          <FormGrid columns={4}>
+            <Field label="Setor">
+              <Dropdown
+                value={setorId}
+                options={opcoesSetor}
+                onValueChange={(valor) => {
+                  setSetorId(valor);
+                  /* Categoria de outro setor não combina com o novo filtro: volta para "Todas". */
+                  const categoriaAtual = categorias.find((categoria) => categoria.id === categoriaId);
+                  if (valor && categoriaAtual && categoriaAtual.setorId !== valor) {
+                    setCategoriaId("");
+                  }
+                }}
+              />
             </Field>
-          )}
 
-          <Field label="Departamento">
-            <Dropdown
-              value={departamento}
-              options={opcoesDepartamento}
-              onValueChange={setDepartamento}
-            />
-          </Field>
+            <Field label="Empresa">
+              <Dropdown value={empresa} options={opcoesEmpresa} onValueChange={setEmpresa} />
+            </Field>
 
-          <Field label="Categoria">
-            <Dropdown
-              value={categoriaId}
-              options={opcoesCategoria}
-              onValueChange={setCategoriaId}
-            />
-          </Field>
+            {unidades.length > 0 && (
+              <Field label="Unidade">
+                <Dropdown value={unidadeId} options={opcoesUnidade} onValueChange={setUnidadeId} />
+              </Field>
+            )}
 
-          <Field label="Data inicial">
-            <DateInput value={dataInicial} onValueChange={setDataInicial} />
-          </Field>
+            <Field label="Departamento">
+              <Dropdown
+                value={departamento}
+                options={opcoesDepartamento}
+                onValueChange={setDepartamento}
+              />
+            </Field>
 
-          <Field label="Data final">
-            <DateInput value={dataFinal} onValueChange={setDataFinal} />
-          </Field>
-        </FormGrid>
+            <Field label="Categoria">
+              <Dropdown
+                value={categoriaId}
+                options={opcoesCategoria}
+                onValueChange={setCategoriaId}
+              />
+            </Field>
+
+            <Field label="Data inicial">
+              <DateInput value={dataInicial} onValueChange={setDataInicial} />
+            </Field>
+
+            <Field label="Data final">
+              <DateInput value={dataFinal} onValueChange={setDataFinal} />
+            </Field>
+          </FormGrid>
+        </div>
       </Card>
 
       <Stack gap={20}>
-        <FormGrid columns={4}>
+        <div className={styles.dashboardIndicadores}>
           <StatCard label="Total" value={dados.totais.total} icon={<Inbox />} />
           <StatCard
             label="Abertos"
@@ -723,7 +753,7 @@ export function DashboardChamadosPage({
             value={formatarHoras(dados.tempoMedioResolucaoHoras)}
             icon={<Clock3 />}
           />
-        </FormGrid>
+        </div>
 
         <FormGrid columns={2}>
           <Card title="Chamados por status">
@@ -751,57 +781,70 @@ export function DashboardChamadosPage({
           </div>
         </Card>
 
-        <FormGrid columns={2}>
-          <Card title="Chamados por setor">
+        {/* Celular: os 6 gráficos de recorte ficam atrás de "Ver mais" (eram umas 8 telas de rolagem). */}
+        <button
+          type="button"
+          className={styles.botaoVerMaisCelular}
+          aria-expanded={maisGraficos}
+          onClick={() => setMaisGraficos((atual) => !atual)}
+        >
+          {maisGraficos ? "Ver menos gráficos" : "Ver mais gráficos (setor, atendente, empresa, unidade, departamento, categoria)"}
+          <ChevronDown size={16} style={{ transform: maisGraficos ? "rotate(180deg)" : undefined }} />
+        </button>
+
+        <div className={maisGraficos ? styles.dashboardMaisGraficos : `${styles.dashboardMaisGraficos} ${styles.recolhidoNoCelular}`}>
+          <FormGrid columns={2}>
+            <Card title="Chamados por setor">
+              <div className={styles.chartWrapper}>
+                <ResponsiveContainer width="100%" height={280}>
+                  {graficoPorSetor}
+                </ResponsiveContainer>
+              </div>
+            </Card>
+
+            <Card title="Chamados por atendente">
+              <div className={styles.chartWrapper}>
+                <ResponsiveContainer width="100%" height={280}>
+                  {graficoPorAtendente}
+                </ResponsiveContainer>
+              </div>
+            </Card>
+          </FormGrid>
+
+          <FormGrid columns={2}>
+            <Card title="Chamados por empresa">
+              <div className={styles.chartWrapper}>
+                <ResponsiveContainer width="100%" height={280}>
+                  {graficoPorEmpresa}
+                </ResponsiveContainer>
+              </div>
+            </Card>
+
+            <Card title="Chamados por unidade">
+              <div className={styles.chartWrapper}>
+                <ResponsiveContainer width="100%" height={280}>
+                  {graficoPorUnidade}
+                </ResponsiveContainer>
+              </div>
+            </Card>
+          </FormGrid>
+
+          <Card title="Chamados por departamento">
             <div className={styles.chartWrapper}>
               <ResponsiveContainer width="100%" height={280}>
-                {graficoPorSetor}
+                {graficoPorDepartamento}
               </ResponsiveContainer>
             </div>
           </Card>
 
-          <Card title="Chamados por atendente">
+          <Card title="Chamados por categoria">
             <div className={styles.chartWrapper}>
               <ResponsiveContainer width="100%" height={280}>
-                {graficoPorAtendente}
+                {graficoPorCategoria}
               </ResponsiveContainer>
             </div>
           </Card>
-        </FormGrid>
-
-        <FormGrid columns={2}>
-          <Card title="Chamados por empresa">
-            <div className={styles.chartWrapper}>
-              <ResponsiveContainer width="100%" height={280}>
-                {graficoPorEmpresa}
-              </ResponsiveContainer>
-            </div>
-          </Card>
-
-          <Card title="Chamados por unidade">
-            <div className={styles.chartWrapper}>
-              <ResponsiveContainer width="100%" height={280}>
-                {graficoPorUnidade}
-              </ResponsiveContainer>
-            </div>
-          </Card>
-        </FormGrid>
-
-        <Card title="Chamados por departamento">
-          <div className={styles.chartWrapper}>
-            <ResponsiveContainer width="100%" height={280}>
-              {graficoPorDepartamento}
-            </ResponsiveContainer>
-          </div>
-        </Card>
-
-        <Card title="Chamados por categoria">
-          <div className={styles.chartWrapper}>
-            <ResponsiveContainer width="100%" height={280}>
-              {graficoPorCategoria}
-            </ResponsiveContainer>
-          </div>
-        </Card>
+        </div>
       </Stack>
 
       <Toast

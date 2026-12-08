@@ -34,6 +34,25 @@
   flex-shrink: 0;
 }
 
+/* Barra compacta (barraCompactaNoCelular): no celular, só os botões essenciais, maiores para o dedo. */
+@media (max-width: 640px) {
+  /* 7 botões de 38px cabem numa linha só até em tela de 320px. */
+  .toolbarCompacta {
+    gap: 2px;
+    padding: 6px;
+  }
+
+  .toolbarCompacta .separador,
+  .toolbarCompacta .toolbarButton:not([data-essencial]) {
+    display: none;
+  }
+
+  .toolbarCompacta .toolbarButton {
+    width: 38px;
+    height: 38px;
+  }
+}
+
 .toolbarButton {
   display: inline-flex;
   align-items: center;
