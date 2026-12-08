@@ -166,6 +166,8 @@ export async function atualizarChamado(
     dataPrevistaConclusao?: string | null;
     unidadeId?: string;
     patrimonio?: string | null;
+    /* Busca de novo no ERP a descrição do patrimônio atual. */
+    atualizarDescricaoPatrimonio?: boolean;
     /* Troca do solicitante; a unidade só vai quando a pessoa nova tem mais de uma possível. */
     solicitanteUsuarioId?: string;
     solicitanteUnidadeId?: string;

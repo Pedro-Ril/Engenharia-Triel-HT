@@ -568,7 +568,7 @@ export async function criarChamado(
       params.solicitanteDepartamento
     );
     insertChamado.input("patrimonio", sql.NVarChar(50), params.patrimonio);
-    insertChamado.input("patrimonioDescricao", sql.NVarChar(200), params.patrimonioDescricao ?? null);
+    insertChamado.input("patrimonioDescricao", sql.NVarChar(1000), params.patrimonioDescricao ?? null);
     insertChamado.input("ipOrigem", sql.VarChar(64), params.ipOrigem);
     insertChamado.input("criadoPorUsuarioId", sql.UniqueIdentifier, params.criadoPorUsuarioId);
 
@@ -1436,7 +1436,7 @@ export async function atualizarPatrimonioChamado(params: {
     const request = new sql.Request(transaction);
     request.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
     request.input("patrimonio", sql.NVarChar(50), params.patrimonio);
-    request.input("patrimonioDescricao", sql.NVarChar(200), descricao);
+    request.input("patrimonioDescricao", sql.NVarChar(1000), descricao);
 
     const result = await request.query(`
       UPDATE dbo.portal_chamados
@@ -1463,6 +1463,20 @@ export async function atualizarPatrimonioChamado(params: {
     await transaction.rollback();
     throw error;
   }
+}
+
+/* Só a descrição do bem (patrimônio inalterado) -- ver "atualizarDescricaoPatrimonio" no PATCH do chamado. */
+export async function atualizarDescricaoPatrimonioChamado(chamadoId: string, descricao: string): Promise<void> {
+  const pool = await getSqlServerPool();
+  await pool
+    .request()
+    .input("chamadoId", sql.UniqueIdentifier, chamadoId)
+    .input("descricao", sql.NVarChar(1000), descricao)
+    .query(`
+      UPDATE dbo.portal_chamados
+      SET [patrimonio_descricao] = @descricao
+      WHERE [id] = @chamadoId AND [patrimonio] IS NOT NULL;
+    `);
 }
 
 /*

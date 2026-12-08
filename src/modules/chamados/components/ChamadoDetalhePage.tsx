@@ -6,13 +6,18 @@ import {
   ArrowRightLeft,
   Building2,
   CheckCircle2,
+  ClipboardList,
   Lock,
+  Package,
   PauseCircle,
   PlayCircle,
+  RefreshCw,
   RotateCcw,
+  Save,
   Trash2,
   UserCheck,
   UserCog,
+  UserRound,
   X,
 } from "lucide-react";
 
@@ -24,6 +29,8 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { DateInput } from "@/components/ui/DateInput";
 import { Dropdown } from "@/components/ui/Dropdown";
+import { MultiSelect } from "@/components/ui/MultiSelect";
+import { Textarea } from "@/components/ui/Textarea";
 import { Field } from "@/components/ui/Field";
 import { FileUpload } from "@/components/ui/FileUpload";
 import { FormGrid } from "@/components/ui/FormGrid";
@@ -127,8 +134,9 @@ function comNomeNasImagens(html: string, nomeConfirmado: string | null): string 
 }
 
 /*
- * Nº de patrimônio editável pelo atendente: grava ao sair do campo ou no
- * Enter, só se mudou (cada troca vira uma linha no histórico do chamado).
+ * Nº de patrimônio editável pelo atendente: digitar ou escolher na lista do
+ * ERP só muda o campo; grava no botão "Salvar" (ou Enter), e Esc desfaz.
+ * Cada troca vira uma linha no histórico do chamado.
  */
 function CampoPatrimonio({
   valorSalvo,
@@ -136,6 +144,7 @@ function CampoPatrimonio({
   empresa,
   disabled,
   onSalvar,
+  onBuscarDescricao,
 }: {
   valorSalvo: string | null;
   descricaoSalva: string | null;
@@ -143,44 +152,156 @@ function CampoPatrimonio({
   empresa: string | null;
   disabled: boolean;
   onSalvar: (valor: string) => void;
+  /* Busca de novo a descrição no ERP (chamado antigo ou ERP fora do ar quando o patrimônio foi informado). */
+  onBuscarDescricao: () => void;
 }) {
   const [valor, setValor] = useState(valorSalvo ?? "");
+  const mudou = valor.trim() !== (valorSalvo ?? "");
 
-  function salvarSeMudou(novo = valor) {
-    const digitado = novo.trim();
-    if (digitado === (valorSalvo ?? "")) return;
-    onSalvar(digitado);
+  function salvar() {
+    if (!mudou || disabled) return;
+    onSalvar(valor.trim());
   }
 
   return (
-    <Field
-      label="Nº de patrimônio"
-      htmlFor="chamado-patrimonio"
-      hint="a etiqueta do equipamento — digite ou busque pela descrição no ERP; a alteração fica no histórico"
-    >
-      <PatrimonioErpInput
-        id="chamado-patrimonio"
-        valor={valor}
-        onValorChange={setValor}
-        /* Escolher da lista já grava (o blur não chega a acontecer). */
-        onEscolher={(bem) => salvarSeMudou(bem.patrimonio)}
-        empresa={empresa}
-        buscarNoErp
-        descricaoConhecida={descricaoSalva}
-        placeholder="Não informado"
-        disabled={disabled}
-        onBlur={() => salvarSeMudou()}
-        onKeyDown={(event) => {
-          if (event.key === "Enter") {
-            event.preventDefault();
-            salvarSeMudou();
-          }
-          if (event.key === "Escape") {
-            setValor(valorSalvo ?? "");
-          }
-        }}
-      />
-    </Field>
+    <FormGrid columns={2}>
+      <Field
+        label="Nº de patrimônio"
+        htmlFor="chamado-patrimonio"
+        hint={
+          mudou
+            ? "alteração ainda não salva — clique em Salvar (Esc desfaz)"
+            : "a etiqueta do equipamento — digite ou busque pela descrição no ERP; a alteração fica no histórico"
+        }
+      >
+        <div className={`${styles.campoComBotao} ${styles.campoComBotaoTopo}`}>
+          <PatrimonioErpInput
+            id="chamado-patrimonio"
+            valor={valor}
+            onValorChange={setValor}
+            empresa={empresa}
+            buscarNoErp
+            placeholder="Não informado"
+            disabled={disabled}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                salvar();
+              }
+              if (event.key === "Escape") {
+                setValor(valorSalvo ?? "");
+              }
+            }}
+          />
+          <Button variant={mudou ? "primary" : "secondary"} disabled={disabled || !mudou} onClick={salvar}>
+            <Save size={16} />
+            Salvar
+          </Button>
+        </div>
+      </Field>
+
+      <Field
+        label="Descrição do bem"
+        htmlFor="chamado-patrimonio-descricao"
+        hint={
+          !valorSalvo
+            ? "a descrição completa do ERP, preenchida ao salvar o patrimônio"
+            : descricaoSalva
+              ? "descrição completa do bem no ERP"
+              : "não veio do ERP — o bem não foi achado entre os ativos ou o ERP estava fora do ar"
+        }
+      >
+        <div className={`${styles.campoComBotao} ${styles.campoComBotaoTopo}`}>
+          <Textarea
+            id="chamado-patrimonio-descricao"
+            value={descricaoSalva ?? ""}
+            placeholder={valorSalvo ? "Sem descrição do ERP" : "—"}
+            rows={2}
+            disabled
+            readOnly
+          />
+          {valorSalvo && !descricaoSalva && (
+            <Button variant="secondary" disabled={disabled} onClick={onBuscarDescricao}>
+              <RefreshCw size={16} />
+              Buscar no ERP
+            </Button>
+          )}
+        </div>
+      </Field>
+    </FormGrid>
+  );
+}
+
+/*
+ * Atendentes adicionais: chips com quem já está no chamado e, para quem pode
+ * mexer, uma seleção múltipla que só grava no "Salvar atendentes".
+ */
+function CampoAtendentesAdicionais({
+  salvos,
+  opcoes,
+  podeEditar,
+  salvando,
+  erro,
+  onSalvar,
+}: {
+  salvos: { usuarioId: string; nome: string; email: string | null }[];
+  opcoes: { value: string; label: string }[];
+  podeEditar: boolean;
+  salvando: boolean;
+  erro: string | null;
+  onSalvar: (selecionados: string[]) => void;
+}) {
+  /* Mesmo valor (e grafia) das opções, para o MultiSelect marcar certo. */
+  const [selecionados, setSelecionados] = useState(() =>
+    salvos.map(
+      (pessoa) =>
+        opcoes.find((opcao) => opcao.value.toLowerCase() === pessoa.usuarioId.toLowerCase())?.value ?? pessoa.usuarioId
+    )
+  );
+
+  const salvosSet = new Set(salvos.map((pessoa) => pessoa.usuarioId.toLowerCase()));
+  const mudou =
+    selecionados.length !== salvos.length || selecionados.some((id) => !salvosSet.has(id.toLowerCase()));
+
+  return (
+    <Stack gap={10}>
+      {salvos.length > 0 ? (
+        <div className={styles.copiaLista}>
+          {salvos.map((pessoa) => (
+            <span key={pessoa.usuarioId} className={styles.copiaChip} title={pessoa.email ?? undefined}>
+              {pessoa.nome}
+            </span>
+          ))}
+        </div>
+      ) : (
+        !podeEditar && <span className={styles.textoSemValor}>Nenhum</span>
+      )}
+
+      {podeEditar && (
+        <div className={styles.campoComBotao}>
+          <MultiSelect
+            value={selecionados}
+            options={opcoes}
+            onValueChange={setSelecionados}
+            placeholder={opcoes.length > 0 ? "Escolha os atendentes" : "Nenhum outro atendente no setor"}
+            resumoMultiplos={(quantidade) => `${quantidade} atendentes`}
+            disabled={salvando || opcoes.length === 0}
+            aria-label="Atendentes adicionais"
+          />
+          <Button
+            variant={mudou ? "primary" : "secondary"}
+            disabled={salvando || !mudou}
+            loading={salvando}
+            onClick={() => onSalvar(selecionados)}
+          >
+            <Save size={16} />
+            Salvar atendentes
+          </Button>
+        </div>
+      )}
+
+      {erro && <Alert variant="danger">{erro}</Alert>}
+    </Stack>
   );
 }
 
@@ -327,7 +448,8 @@ export function ChamadoDetalhePage({
       | "publico"
       | "dataPrevistaConclusao"
       | "unidadeId"
-      | "patrimonio",
+      | "patrimonio"
+      | "atualizarDescricaoPatrimonio",
     valor: string | boolean
   ) {
     setErro(null);
@@ -345,7 +467,9 @@ export function ChamadoDetalhePage({
                 ? { unidadeId: valor as string }
                 : campo === "patrimonio"
                   ? { patrimonio: (valor as string) || null }
-                  : { publico: valor as boolean };
+                  : campo === "atualizarDescricaoPatrimonio"
+                    ? { atualizarDescricaoPatrimonio: true }
+                    : { publico: valor as boolean };
 
       const resultado = await atualizarChamado(chamado.numero, dados);
 
@@ -415,40 +539,40 @@ export function ChamadoDetalhePage({
     }
   }
 
-  async function handleIncluirAtendente(usuarioId: string) {
-    if (!usuarioId) return;
+  /*
+   * Grava a seleção de atendentes adicionais: inclui os novos (cada um recebe
+   * o e-mail de inclusão) e tira os desmarcados, um de cada vez. Mesmo com
+   * falha no meio, recarrega -- a tela mostra o que de fato ficou gravado.
+   */
+  async function handleSalvarAtendentes(selecionados: string[]) {
+    const atuais = chamado.atendentesAdicionais.map((pessoa) => pessoa.usuarioId);
+    const atuaisSet = new Set(atuais.map((id) => id.toLowerCase()));
+    const selecionadosSet = new Set(selecionados.map((id) => id.toLowerCase()));
+    const incluir = selecionados.filter((id) => !atuaisSet.has(id.toLowerCase()));
+    const remover = atuais.filter((id) => !selecionadosSet.has(id.toLowerCase()));
+
     setErroAtendentes(null);
     setSalvandoAtendentes(true);
 
     try {
-      const resultado = await incluirAtendenteChamado(chamado.numero, usuarioId);
-      if (resultado.ok) {
-        router.refresh();
-      } else {
-        setErroAtendentes(resultado.message ?? "Não foi possível incluir o atendente.");
+      for (const usuarioId of incluir) {
+        const resultado = await incluirAtendenteChamado(chamado.numero, usuarioId);
+        if (!resultado.ok) throw new Error(resultado.message ?? "Não foi possível incluir o atendente.");
       }
-    } catch {
-      setErroAtendentes("Não foi possível incluir o atendente. Tente novamente.");
+
+      for (const usuarioId of remover) {
+        const resultado = await removerAtendenteChamado(chamado.numero, usuarioId);
+        if (!resultado.ok) throw new Error(resultado.message ?? "Não foi possível remover o atendente.");
+      }
+    } catch (error) {
+      setErroAtendentes(
+        error instanceof Error && error.message
+          ? error.message
+          : "Não foi possível salvar os atendentes. Tente novamente."
+      );
     } finally {
       setSalvandoAtendentes(false);
-    }
-  }
-
-  async function handleRemoverAtendente(usuarioId: string) {
-    setErroAtendentes(null);
-    setSalvandoAtendentes(true);
-
-    try {
-      const resultado = await removerAtendenteChamado(chamado.numero, usuarioId);
-      if (resultado.ok) {
-        router.refresh();
-      } else {
-        setErroAtendentes(resultado.message ?? "Não foi possível remover o atendente.");
-      }
-    } catch {
-      setErroAtendentes("Não foi possível remover o atendente. Tente novamente.");
-    } finally {
-      setSalvandoAtendentes(false);
+      router.refresh();
     }
   }
 
@@ -489,14 +613,19 @@ export function ChamadoDetalhePage({
   /* Atendentes adicionais: só depois de ter responsável, fora de chamado fechado. */
   const podeIncluirAtendentes =
     podeGerenciarAtendentes && Boolean(chamado.atendenteUsuarioId) && chamado.status !== "fechado";
-  const idsJaAtendendo = new Set(
-    [chamado.atendenteUsuarioId, ...chamado.atendentesAdicionais.map((pessoa) => pessoa.usuarioId)]
-      .filter((id): id is string => Boolean(id))
-      .map((id) => id.toLowerCase())
-  );
-  const opcoesIncluirAtendente = atendentesDoSetor
-    .filter((atendente) => !idsJaAtendendo.has(atendente.usuarioId.toLowerCase()))
-    .map((atendente) => ({ value: atendente.usuarioId, label: atendente.usuarioNome }));
+  /* Opções: atendentes do setor menos o responsável, mais quem já é adicional (mesmo que tenha saído do setor). */
+  const responsavelId = chamado.atendenteUsuarioId?.toLowerCase() ?? null;
+  const opcoesAtendentesAdicionais = [
+    ...atendentesDoSetor
+      .filter((atendente) => atendente.usuarioId.toLowerCase() !== responsavelId)
+      .map((atendente) => ({ value: atendente.usuarioId, label: atendente.usuarioNome })),
+    ...chamado.atendentesAdicionais
+      .filter(
+        (pessoa) =>
+          !atendentesDoSetor.some((atendente) => atendente.usuarioId.toLowerCase() === pessoa.usuarioId.toLowerCase())
+      )
+      .map((pessoa) => ({ value: pessoa.usuarioId, label: pessoa.nome })),
+  ];
 
   /* Pausa: só atendente, a partir de aberto/em andamento; retoma de "pausado". */
   const podePausar = podeMarcarResolvido;
@@ -667,113 +796,170 @@ export function ChamadoDetalhePage({
 
       {chamado.ehAtendente && (
         <Card title="Dados do chamado" allowOverflow>
-          <Stack gap={16}>
-            <FormGrid columns={2}>
-              <Field label="Prioridade">
-                <Dropdown
-                  value={chamado.prioridade}
-                  options={OPCOES_PRIORIDADE}
-                  disabled={salvandoControle}
-                  onValueChange={(valor) => handleAtualizar("prioridade", valor)}
-                />
-              </Field>
+          <Stack gap={18}>
+            <section className={styles.dadosSecao}>
+              <h3 className={styles.dadosSecaoTitulo}>
+                <ClipboardList size={15} />
+                Atendimento
+              </h3>
 
-              <Field label="Atendente responsável">
-                <Dropdown
-                  value={chamado.atendenteUsuarioId ?? ""}
-                  disabled={salvandoControle}
-                  onValueChange={(valor) => handleAtualizar("atendenteUsuarioId", valor)}
-                  options={[
-                    { value: "", label: "Sem atendente definido" },
-                    ...atendentesDoSetor.map((atendente) => ({
-                      value: atendente.usuarioId,
-                      label: atendente.usuarioNome,
-                    })),
-                  ]}
-                />
-              </Field>
-            </FormGrid>
-
-            <Field
-              label="Atendentes adicionais"
-              hint={
-                podeGerenciarAtendentes
-                  ? "atendentes do setor que trabalham junto neste chamado; recebem e-mail ao entrar e nas mensagens do solicitante"
-                  : "só o atendente responsável ou um administrador inclui ou remove"
-              }
-            >
-              <Stack gap={10}>
-                {chamado.atendentesAdicionais.length > 0 ? (
-                  <div className={styles.copiaLista}>
-                    {chamado.atendentesAdicionais.map((pessoa) => (
-                      <span key={pessoa.usuarioId} className={styles.copiaChip} title={pessoa.email ?? undefined}>
-                        {pessoa.nome}
-                        {podeGerenciarAtendentes && (
-                          <button
-                            type="button"
-                            className={styles.copiaChipRemover}
-                            aria-label={`Remover ${pessoa.nome} dos atendentes`}
-                            disabled={salvandoAtendentes}
-                            onClick={() => handleRemoverAtendente(pessoa.usuarioId)}
-                          >
-                            <X size={12} />
-                          </button>
-                        )}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  !podeIncluirAtendentes && <span className={styles.textoSemValor}>Nenhum</span>
-                )}
-
-                {podeIncluirAtendentes && (
+              <FormGrid columns={3}>
+                <Field label="Prioridade">
                   <Dropdown
-                    value=""
-                    placeholder={
-                      opcoesIncluirAtendente.length > 0
-                        ? "Incluir atendente"
-                        : "Todos os atendentes do setor já estão no chamado"
-                    }
-                    disabled={salvandoAtendentes || opcoesIncluirAtendente.length === 0}
-                    options={opcoesIncluirAtendente}
-                    onValueChange={handleIncluirAtendente}
-                  />
-                )}
-
-                {erroAtendentes && <Alert variant="danger">{erroAtendentes}</Alert>}
-              </Stack>
-            </Field>
-
-            <FormGrid columns={2}>
-              <Field label="Previsão de conclusão">
-                <DateInput
-                  value={chamado.dataPrevistaConclusao ?? ""}
-                  disabled={salvandoControle}
-                  onValueChange={(valor) => handleAtualizar("dataPrevistaConclusao", valor)}
-                />
-              </Field>
-
-              {unidadesDisponiveis.length > 0 && (
-                <Field label="Unidade" hint="corrija se a pessoa escolheu a unidade errada">
-                  <Dropdown
-                    value={chamado.unidadeId ?? ""}
+                    value={chamado.prioridade}
+                    options={OPCOES_PRIORIDADE}
                     disabled={salvandoControle}
-                    placeholder="Sem unidade definida"
-                    onValueChange={(valor) => valor && handleAtualizar("unidadeId", valor)}
+                    onValueChange={(valor) => handleAtualizar("prioridade", valor)}
+                  />
+                </Field>
+
+                <Field label="Previsão de conclusão">
+                  <DateInput
+                    value={chamado.dataPrevistaConclusao ?? ""}
+                    disabled={salvandoControle}
+                    onValueChange={(valor) => handleAtualizar("dataPrevistaConclusao", valor)}
+                  />
+                </Field>
+
+                <Field label="Atendente responsável">
+                  <Dropdown
+                    value={chamado.atendenteUsuarioId ?? ""}
+                    disabled={salvandoControle}
+                    onValueChange={(valor) => handleAtualizar("atendenteUsuarioId", valor)}
                     options={[
-                      /* Unidade desativada depois da abertura continua aparecendo como valor atual. */
-                      ...(chamado.unidadeId &&
-                      !unidadesDisponiveis.some((unidade) => unidade.id === chamado.unidadeId)
-                        ? [{ value: chamado.unidadeId, label: `${chamado.unidade ?? "Unidade"} (desativada)` }]
-                        : []),
-                      ...unidadesDisponiveis.map((unidade) => ({ value: unidade.id, label: unidade.nome })),
+                      { value: "", label: "Sem atendente definido" },
+                      ...atendentesDoSetor.map((atendente) => ({
+                        value: atendente.usuarioId,
+                        label: atendente.usuarioNome,
+                      })),
                     ]}
                   />
                 </Field>
-              )}
-            </FormGrid>
+              </FormGrid>
 
-            <FormGrid columns={2}>
+              <Field
+                label="Atendentes adicionais"
+                hint={
+                  podeGerenciarAtendentes
+                    ? "atendentes do setor que trabalham junto neste chamado; recebem e-mail ao entrar e nas mensagens do solicitante"
+                    : "só o atendente responsável ou um administrador inclui ou remove"
+                }
+              >
+                {/* key: volta à seleção gravada quando o chamado recarrega. */}
+                <CampoAtendentesAdicionais
+                  key={chamado.atendentesAdicionais.map((pessoa) => pessoa.usuarioId).join(",")}
+                  salvos={chamado.atendentesAdicionais}
+                  opcoes={opcoesAtendentesAdicionais}
+                  podeEditar={podeIncluirAtendentes}
+                  salvando={salvandoAtendentes}
+                  erro={erroAtendentes}
+                  onSalvar={handleSalvarAtendentes}
+                />
+              </Field>
+
+              <Checkbox
+                label="Chamado público"
+                hint='Aparece na busca por título/descrição de "Consultar chamado", mesmo para quem não abriu o chamado nem está logado.'
+                checked={chamado.publico}
+                disabled={salvandoControle}
+                onChange={(event) => handleAtualizar("publico", event.target.checked)}
+              />
+            </section>
+
+            <section className={styles.dadosSecao}>
+              <h3 className={styles.dadosSecaoTitulo}>
+                <UserRound size={15} />
+                Solicitante
+              </h3>
+
+              <FormGrid columns={2}>
+                {chamado.solicitanteUsuarioId ? (
+                  <Field
+                    label="Solicitante"
+                    htmlFor="chamado-solicitante"
+                    hint={
+                      chamado.criadoPorNome
+                        ? `registrado por ${chamado.criadoPorNome} — troque se foi aberto em nome da pessoa errada`
+                        : "troque se o chamado foi aberto em nome da pessoa errada"
+                    }
+                  >
+                    <div className={styles.campoComBotao}>
+                      <Input id="chamado-solicitante" value={chamado.solicitanteNome} disabled readOnly />
+                      <Button
+                        variant="secondary"
+                        disabled={salvandoControle}
+                        onClick={() => setTrocandoSolicitante(true)}
+                      >
+                        <UserCog size={16} />
+                        Trocar
+                      </Button>
+                    </div>
+                  </Field>
+                ) : (
+                  /* Aberto sem login: vincula a um usuário ou só completa os dados dos relatórios. */
+                  <Field
+                    label="Solicitante (sem login)"
+                    htmlFor="chamado-solicitante"
+                    hint="vincule a um usuário do portal ou preencha empresa, unidade e departamento"
+                  >
+                    <div className={styles.campoComBotao}>
+                      <Input id="chamado-solicitante" value={chamado.solicitanteNome} disabled readOnly />
+                      <Button
+                        variant="secondary"
+                        disabled={salvandoControle}
+                        onClick={() => setTrocandoSolicitante(true)}
+                      >
+                        <UserCog size={16} />
+                        Vincular
+                      </Button>
+                      {opcoesDadosSemLogin && (
+                        <Button
+                          variant="secondary"
+                          disabled={salvandoControle}
+                          onClick={() => setPreenchendoDados(true)}
+                        >
+                          <Building2 size={16} />
+                          Preencher dados
+                        </Button>
+                      )}
+                    </div>
+                  </Field>
+                )}
+
+                {unidadesDisponiveis.length > 0 && (
+                  <Field label="Unidade" hint="corrija se a pessoa escolheu a unidade errada">
+                    <Dropdown
+                      value={chamado.unidadeId ?? ""}
+                      disabled={salvandoControle}
+                      placeholder="Sem unidade definida"
+                      onValueChange={(valor) => valor && handleAtualizar("unidadeId", valor)}
+                      options={[
+                        /* Unidade desativada depois da abertura continua aparecendo como valor atual. */
+                        ...(chamado.unidadeId &&
+                        !unidadesDisponiveis.some((unidade) => unidade.id === chamado.unidadeId)
+                          ? [{ value: chamado.unidadeId, label: `${chamado.unidade ?? "Unidade"} (desativada)` }]
+                          : []),
+                        ...unidadesDisponiveis.map((unidade) => ({ value: unidade.id, label: unidade.nome })),
+                      ]}
+                    />
+                  </Field>
+                )}
+              </FormGrid>
+
+              {!chamado.solicitanteUsuarioId && !chamado.empresa && (
+                <Alert variant="warning">
+                  Chamado aberto sem login e sem empresa, unidade ou departamento — ele fica de fora
+                  desses recortes nos relatórios. Use &quot;Vincular&quot; ou &quot;Preencher dados&quot;.
+                </Alert>
+              )}
+            </section>
+
+            <section className={styles.dadosSecao}>
+              <h3 className={styles.dadosSecaoTitulo}>
+                <Package size={15} />
+                Equipamento
+              </h3>
+
               {/* key: volta ao valor salvo quando o chamado recarrega (ex: outra pessoa alterou). */}
               <CampoPatrimonio
                 key={chamado.patrimonio ?? ""}
@@ -782,76 +968,9 @@ export function ChamadoDetalhePage({
                 empresa={chamado.empresa}
                 disabled={salvandoControle}
                 onSalvar={(valor) => handleAtualizar("patrimonio", valor)}
+                onBuscarDescricao={() => handleAtualizar("atualizarDescricaoPatrimonio", true)}
               />
-
-              {chamado.solicitanteUsuarioId ? (
-                <Field
-                  label="Solicitante"
-                  htmlFor="chamado-solicitante"
-                  hint={
-                    chamado.criadoPorNome
-                      ? `registrado por ${chamado.criadoPorNome} — troque se foi aberto em nome da pessoa errada`
-                      : "troque se o chamado foi aberto em nome da pessoa errada"
-                  }
-                >
-                  <div className={styles.campoComBotao}>
-                    <Input id="chamado-solicitante" value={chamado.solicitanteNome} disabled readOnly />
-                    <Button
-                      variant="secondary"
-                      disabled={salvandoControle}
-                      onClick={() => setTrocandoSolicitante(true)}
-                    >
-                      <UserCog size={16} />
-                      Trocar
-                    </Button>
-                  </div>
-                </Field>
-              ) : (
-                /* Aberto sem login: vincula a um usuário ou só completa os dados dos relatórios. */
-                <Field
-                  label="Solicitante (sem login)"
-                  htmlFor="chamado-solicitante"
-                  hint="vincule a um usuário do portal ou preencha empresa, unidade e departamento"
-                >
-                  <div className={styles.campoComBotao}>
-                    <Input id="chamado-solicitante" value={chamado.solicitanteNome} disabled readOnly />
-                    <Button
-                      variant="secondary"
-                      disabled={salvandoControle}
-                      onClick={() => setTrocandoSolicitante(true)}
-                    >
-                      <UserCog size={16} />
-                      Vincular
-                    </Button>
-                    {opcoesDadosSemLogin && (
-                      <Button
-                        variant="secondary"
-                        disabled={salvandoControle}
-                        onClick={() => setPreenchendoDados(true)}
-                      >
-                        <Building2 size={16} />
-                        Preencher dados
-                      </Button>
-                    )}
-                  </div>
-                </Field>
-              )}
-            </FormGrid>
-
-            {!chamado.solicitanteUsuarioId && !chamado.empresa && (
-              <Alert variant="warning">
-                Chamado aberto sem login e sem empresa, unidade ou departamento — ele fica de fora
-                desses recortes nos relatórios. Use &quot;Vincular&quot; ou &quot;Preencher dados&quot;.
-              </Alert>
-            )}
-
-            <Checkbox
-              label="Chamado público"
-              hint='Aparece na busca por título/descrição de "Consultar chamado", mesmo para quem não abriu o chamado nem está logado.'
-              checked={chamado.publico}
-              disabled={salvandoControle}
-              onChange={(event) => handleAtualizar("publico", event.target.checked)}
-            />
+            </section>
           </Stack>
         </Card>
       )}

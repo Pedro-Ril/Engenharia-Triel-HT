@@ -5,12 +5,18 @@ import { ValidationError } from "@/lib/auth/errors";
 import { extrairIpOrigem } from "@/lib/auth/login-historico";
 import { isObject, optionalText, requiredText } from "@/lib/auth/validation";
 import { verificarAcessoChamado } from "@/lib/chamados/autorizacao-chamados";
-import { descricaoBemParaChamado } from "@/lib/chamados/bens-erp";
+import {
+  consultarBemErp,
+  descricaoBemParaChamado,
+  descricaoParaGravar,
+  ErroErpBens,
+} from "@/lib/chamados/bens-erp";
 import { origemPublicaEfetivaChamados } from "@/lib/chamados/chamados-config";
 import { notificarTrocaSolicitante } from "@/lib/chamados/notificacoes-email";
 import {
   atribuirAtendente,
   atualizarDataPrevistaConclusao,
+  atualizarDescricaoPatrimonioChamado,
   atualizarPatrimonioChamado,
   atualizarPrioridade,
   atualizarPublico,
@@ -205,6 +211,36 @@ async function handlePATCH(request: Request, context: RouteContext) {
             : null,
         autorNome: usuario?.nomeExibicao ?? "Atendente",
       });
+    }
+
+    /*
+     * Busca de novo a descrição do patrimônio atual no ERP -- para chamado
+     * aberto antes da integração ou quando o ERP estava fora na hora.
+     */
+    if (parsedBody.atualizarDescricaoPatrimonio === true) {
+      if (!chamado.patrimonio) {
+        throw new ValidationError("O chamado não tem nº de patrimônio.");
+      }
+
+      let bem;
+      try {
+        bem = await consultarBemErp(chamado.empresa, chamado.patrimonio, usuario?.id ?? null);
+      } catch (erroErp) {
+        if (erroErp instanceof ErroErpBens) {
+          throw new ValidationError("Não foi possível consultar o ERP agora. Tente novamente em instantes.");
+        }
+        throw erroErp;
+      }
+
+      const descricao = bem ? descricaoParaGravar(bem) : null;
+
+      if (!descricao) {
+        throw new ValidationError(
+          `Patrimônio ${chamado.patrimonio} não encontrado entre os bens ativos do ERP — confira a etiqueta.`
+        );
+      }
+
+      await atualizarDescricaoPatrimonioChamado(chamado.id, descricao);
     }
 
     /*

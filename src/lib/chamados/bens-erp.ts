@@ -1,6 +1,7 @@
 import "server-only";
 
 import { ValidationError } from "@/lib/auth/errors";
+import { listarEmpresas } from "@/lib/empresas/empresas";
 import { fetchMonitorado } from "@/lib/monitoramento/integracao-externa";
 
 /*
@@ -26,9 +27,15 @@ const MODULO_CHAVE = "chamados-abrir";
 
 export type SituacaoBemErp = "ATIVO" | "BAIXADO" | "PARCIAL";
 
+/* Tamanho da coluna portal_chamados.patrimonio_descricao (0196). */
+export const LIMITE_DESCRICAO_BEM = 1000;
+
 export interface BemErp {
   patrimonio: string;
+  /* Resumida (DESC_RES) -- a que aparece na lista da busca. */
   descricao: string;
+  /* Completa (DESC_COMP) -- a gravada no chamado. Só vem na consulta exata; na busca é null. */
+  descricaoCompleta: string | null;
   situacao: SituacaoBemErp | null;
   local: string | null;
   centroCusto: string | null;
@@ -60,9 +67,13 @@ function normalizarBem(bruto: unknown): BemErp | null {
   const patrimonio = texto(b?.patrimonio);
   if (!b || !patrimonio) return null;
 
+  /* O ERP manda espaços duplicados no meio do texto ("BICOS  CORTE"). */
+  const completa = texto(b.descricaoCompleta)?.replace(/\s+/g, " ") ?? null;
+
   return {
     patrimonio,
-    descricao: texto(b.descricao) ?? texto(b.descricaoCompleta) ?? "",
+    descricao: texto(b.descricao) ?? completa ?? "",
+    descricaoCompleta: completa,
     situacao: situacao(b.situacao),
     local: texto(obj(b.local)?.descricao),
     centroCusto: texto(obj(b.centroCusto)?.descricao),
@@ -94,8 +105,12 @@ async function chamarErp(url: string, usuarioId: string | null): Promise<{ statu
 }
 
 /*
- * Consulta exata. null = não existe nessa empresa, entrada que o ERP recusa
- * ou bem totalmente baixado (mesma regra da busca: baixado não entra).
+ * Consulta exata. null = não existe, entrada que o ERP recusa ou bem
+ * totalmente baixado (mesma regra da busca: baixado não entra).
+ *
+ * Sem empresa (chamado aberto sem login, ou antigo, ficou sem): tenta as
+ * empresas cadastradas no portal, uma a uma, e fica com a primeira que
+ * tiver o bem -- a etiqueta é quem identifica o equipamento.
  */
 export async function consultarBemErp(
   codEmp: string | null | undefined,
@@ -103,8 +118,28 @@ export async function consultarBemErp(
   usuarioId: string | null
 ): Promise<BemErp | null> {
   const empresa = codEmpValido(codEmp);
+  if (empresa) return consultarBemNaEmpresa(empresa, patrimonio, usuarioId);
+
+  const empresas = (await listarEmpresas())
+    .filter((item) => item.ativa)
+    .map((item) => codEmpValido(item.codigo))
+    .filter((codigo): codigo is string => codigo !== null);
+
+  for (const codigo of empresas) {
+    const bem = await consultarBemNaEmpresa(codigo, patrimonio, usuarioId);
+    if (bem) return bem;
+  }
+
+  return null;
+}
+
+async function consultarBemNaEmpresa(
+  empresa: string,
+  patrimonio: string,
+  usuarioId: string | null
+): Promise<BemErp | null> {
   const codigo = patrimonio.trim();
-  if (!empresa || !codigo || codigo.length > 50) return null;
+  if (!codigo || codigo.length > 50) return null;
 
   const { status, json } = await chamarErp(
     `${API_BENS}/${empresa}/${encodeURIComponent(codigo)}`,
@@ -156,8 +191,14 @@ export async function buscarBensErp(
     .filter((bem): bem is BemErp => bem !== null && bem.situacao !== "BAIXADO");
 }
 
+/* Texto gravado no chamado: a descrição completa do ERP (sem ela, a resumida). */
+export function descricaoParaGravar(bem: BemErp): string | null {
+  const descricao = bem.descricaoCompleta || bem.descricao;
+  return descricao ? descricao.slice(0, LIMITE_DESCRICAO_BEM) : null;
+}
+
 /*
- * Descrição para gravar no chamado (ver 0195_chamados_patrimonio_descricao.sql).
+ * Descrição para gravar no chamado (ver 0195/0196 em db/schema).
  * Nunca lança: ERP fora do ar ou bem não encontrado só deixam o chamado
  * sem descrição -- o patrimônio digitado continua valendo.
  */
@@ -170,7 +211,7 @@ export async function descricaoBemParaChamado(
 
   try {
     const bem = await consultarBemErp(codEmp, patrimonio, usuarioId);
-    return bem?.descricao ? bem.descricao.slice(0, 200) : null;
+    return bem ? descricaoParaGravar(bem) : null;
   } catch (erro) {
     console.error("Descrição do patrimônio não obtida do ERP:", erro);
     return null;

@@ -413,6 +413,35 @@
   font-size: 0.9rem;
 }
 
+/* Card "Dados do chamado": blocos Atendimento / Solicitante / Equipamento. */
+.dadosSecao {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.dadosSecao + .dadosSecao {
+  padding-top: 18px;
+  border-top: 1px solid var(--border-soft);
+}
+
+.dadosSecaoTitulo {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.dadosSecaoTitulo svg {
+  color: var(--primary);
+}
+
 /* Histórico de pausas (ChamadoDetalhePage). */
 .pausasLista {
   display: flex;
@@ -502,6 +531,11 @@
 .campoComBotao > :first-child {
   flex: 1;
   min-width: 0;
+}
+
+/* Campo que cresce para baixo (aviso do ERP, textarea): botão alinhado ao topo. */
+.campoComBotaoTopo {
+  align-items: flex-start;
 }
 
 .filaFiltros {

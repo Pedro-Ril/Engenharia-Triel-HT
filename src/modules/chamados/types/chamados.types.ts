@@ -166,6 +166,8 @@ export interface ChamadoPausa {
 export interface BemErp {
   patrimonio: string;
   descricao: string;
+  /* Só na consulta exata; na busca vem null. */
+  descricaoCompleta: string | null;
   situacao: "ATIVO" | "BAIXADO" | "PARCIAL" | null;
   local: string | null;
   centroCusto: string | null;

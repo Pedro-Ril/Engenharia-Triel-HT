@@ -164,6 +164,13 @@ const COLUNAS_FILA: ColunaFila[] = [
       c.patrimonio ? <span title={c.patrimonioDescricao ?? undefined}>{c.patrimonio}</span> : "—",
   },
   {
+    chave: "patrimonioDescricao",
+    rotulo: "Descrição do patrimônio",
+    padrao: false,
+    /* Descrição do bem no ERP gravada no chamado (texto cortado com "…", completo no tooltip). */
+    valor: (c) => c.patrimonioDescricao ?? "—",
+  },
+  {
     chave: "empresa",
     rotulo: "Empresa",
     padrao: true,
