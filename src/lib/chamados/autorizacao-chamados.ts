@@ -7,6 +7,8 @@ import { getSqlServerPool, sql } from "@/lib/database/sql-server";
 import { getUsuarioAutenticado, motivoLoginSuffix } from "@/lib/auth/autorizacao";
 import type { PortalUsuario } from "@/lib/auth/usuarios";
 
+import { buscarSetoresVisualizadosNoDashboard } from "./visualizadores-dashboard";
+
 /*
  * Atendente de chamados é um papel independente de
  * eh_administrador (ver db/schema/0011_chamados.sql e o plano
@@ -215,6 +217,75 @@ export async function verificarAcessoChamado(
     ehEmCopia: false,
     bloqueadoPorTentativas: false,
   };
+}
+
+/*
+ * Dashboard de chamados: atendente vê os setores que atende; visualizador do
+ * dashboard (ver visualizadores-dashboard.ts), os setores liberados para ele;
+ * quem é as duas coisas, a união. Admin: null (todos).
+ */
+export interface AcessoDashboardChamados {
+  usuario: PortalUsuario;
+  /* null = administrador -- sem restrição de setor. */
+  setorIds: string[] | null;
+  /* Atende algum setor (ou é admin) -- mostra os atalhos para a fila. */
+  ehAtendente: boolean;
+}
+
+async function resolverAcessoDashboard(usuario: PortalUsuario): Promise<AcessoDashboardChamados> {
+  const atendidos = await getSetoresQueAtende(usuario);
+  if (atendidos === null) return { usuario, setorIds: null, ehAtendente: true };
+
+  const visualizados = await buscarSetoresVisualizadosNoDashboard(usuario.id);
+  const setorIds = Array.from(new Set([...atendidos, ...visualizados].map((id) => id.toUpperCase())));
+
+  return { usuario, setorIds, ehAtendente: atendidos.length > 0 };
+}
+
+/* Página do dashboard: redireciona sem sessão ou sem nenhum setor liberado. */
+export async function requireDashboardChamados(): Promise<AcessoDashboardChamados> {
+  const usuario = await getUsuarioAutenticado();
+
+  if (!usuario) {
+    redirect(`/login?next=/chamados/dashboard${await motivoLoginSuffix()}`);
+  }
+
+  const acesso = await resolverAcessoDashboard(usuario);
+
+  if (acesso.setorIds !== null && acesso.setorIds.length === 0) {
+    redirect("/acesso-negado");
+  }
+
+  return acesso;
+}
+
+/* Rotas de API do dashboard (números e relatório exportado). */
+export async function requireDashboardChamadosApi(): Promise<
+  | { acesso: AcessoDashboardChamados; negado: null }
+  | { acesso: null; negado: NextResponse }
+> {
+  const usuario = await getUsuarioAutenticado();
+
+  if (!usuario) {
+    return {
+      acesso: null,
+      negado: NextResponse.json({ ok: false, message: "É necessário estar autenticado." }, { status: 401 }),
+    };
+  }
+
+  const acesso = await resolverAcessoDashboard(usuario);
+
+  if (acesso.setorIds !== null && acesso.setorIds.length === 0) {
+    return {
+      acesso: null,
+      negado: NextResponse.json(
+        { ok: false, message: "Você não tem acesso ao dashboard de nenhum setor de chamados." },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return { acesso, negado: null };
 }
 
 /* Equivalente a requireAdminApi, para as rotas de API da fila de atendimento. */

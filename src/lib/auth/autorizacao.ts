@@ -15,6 +15,14 @@ import { getUsuarioBySamAccountName, registrarAtividadeSemFalhar } from "./usuar
 import type { PortalUsuario } from "./usuarios";
 
 /*
+ * Card do dashboard de chamados: além de atendente (restrito_atendente_chamados),
+ * quem é visualizador do dashboard (portal_chamados_dashboard_visualizadores)
+ * também enxerga -- só esse card, não a fila. Constante fixa (nunca vem do
+ * usuário), interpolada nas consultas abaixo.
+ */
+const CHAVE_DASHBOARD_CHAMADOS = "chamados-dashboard";
+
+/*
  * Distingue "nunca logou" de "a sessão dele parou de valer" (token
  * expirado, assinatura inválida, ou revogada por um admin) — nos
  * três casos getUsuarioAutenticado() já devolve null igual, mas só
@@ -212,6 +220,16 @@ export async function podeAcessarModulo(
             AND m.[em_desenvolvimento] = 0
             AND m.[restrito_atendente_chamados] = 1
         ) THEN 1
+        WHEN EXISTS (
+          SELECT 1
+          FROM dbo.portal_modulos AS m
+          INNER JOIN dbo.portal_chamados_dashboard_visualizadores AS vd
+            ON vd.[usuario_id] = @usuarioId
+          WHERE m.[chave] = @moduloChave
+            AND m.[chave] = '${CHAVE_DASHBOARD_CHAMADOS}'
+            AND m.[ativo] = 1
+            AND m.[em_desenvolvimento] = 0
+        ) THEN 1
         ELSE 0
       END
       AS BIT
@@ -405,6 +423,14 @@ export const getSetoresComModulosPermitidos = cache(async (
                 WHERE ca.[usuario_id] = @usuarioId
               )
             )
+            OR (
+              m.[chave] = '${CHAVE_DASHBOARD_CHAMADOS}'
+              AND EXISTS (
+                SELECT 1
+                FROM dbo.portal_chamados_dashboard_visualizadores AS vd
+                WHERE vd.[usuario_id] = @usuarioId
+              )
+            )
           )
         )
       )
@@ -488,6 +514,11 @@ export const getTodosSetoresComStatusAcesso = cache(async (
             SELECT 1
             FROM dbo.portal_chamados_atendentes AS ca
             WHERE ca.[usuario_id] = @usuarioId
+          ) THEN 1
+          WHEN m.[chave] = '${CHAVE_DASHBOARD_CHAMADOS}' AND EXISTS (
+            SELECT 1
+            FROM dbo.portal_chamados_dashboard_visualizadores AS vd
+            WHERE vd.[usuario_id] = @usuarioId
           ) THEN 1
           ELSE 0
         END

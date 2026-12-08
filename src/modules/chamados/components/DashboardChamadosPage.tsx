@@ -73,6 +73,8 @@ interface DashboardChamadosPageProps {
   departamentos: string[];
   fullscreen?: boolean;
   filtrosIniciais?: FiltrosDashboard;
+  /* false = só visualizador do dashboard: sem o atalho para a fila de atendimento. */
+  ehAtendente?: boolean;
 }
 
 function formatarHoras(horas: number | null): string {
@@ -89,7 +91,11 @@ export function DashboardChamadosPage({
   departamentos,
   fullscreen = false,
   filtrosIniciais,
+  ehAtendente = true,
 }: DashboardChamadosPageProps) {
+  const descricaoEscopo = ehAtendente
+    ? "Indicadores consolidados dos setores que você atende."
+    : "Indicadores consolidados dos setores liberados para você.";
   const [setorId, setSetorId] = useState(filtrosIniciais?.setorId ?? "");
   const [empresa, setEmpresa] = useState(filtrosIniciais?.empresa ?? "");
   const [unidadeId, setUnidadeId] = useState(filtrosIniciais?.unidadeId ?? "");
@@ -335,7 +341,7 @@ export function DashboardChamadosPage({
       <PageContainer>
         <PageHeader
           title="Dashboard de chamados"
-          description="Indicadores consolidados dos setores que você atende."
+          description={descricaoEscopo}
         />
         <Card>{conteudo}</Card>
       </PageContainer>
@@ -583,7 +589,7 @@ export function DashboardChamadosPage({
     <PageContainer>
       <PageHeader
         title="Dashboard de chamados"
-        description="Indicadores consolidados dos setores que você atende."
+        description={descricaoEscopo}
         actions={
           <Stack direction="row" gap={8}>
             <a href="/chamados/dashboard/tv" target="_blank" rel="noopener noreferrer">
@@ -619,7 +625,9 @@ export function DashboardChamadosPage({
       <Breadcrumb
         items={[
           { label: "Início", href: "/", icon: <Home size={14} /> },
-          { label: "Atender chamados", href: "/chamados/atender", icon: <Headset size={14} /> },
+          ...(ehAtendente
+            ? [{ label: "Atender chamados", href: "/chamados/atender", icon: <Headset size={14} /> }]
+            : []),
           { label: "Dashboard", current: true },
         ]}
       />

@@ -51,6 +51,7 @@ import styles from "./AdminPermissoes.module.css";
 import { ChamadosConfigPainel } from "./ChamadosConfigPainel";
 import { NotificacoesEmailChamadosPainel } from "./NotificacoesEmailChamadosPainel";
 import { PrazosFechamentoChamadosPainel } from "./PrazosFechamentoChamadosPainel";
+import { VisualizadoresDashboardChamadosPainel } from "./VisualizadoresDashboardChamadosPainel";
 
 function novaCategoriaInicial() {
   return { setorId: "", nome: "", ordem: "0" };
@@ -535,6 +536,12 @@ export function AtendentesChamadosPainel({ onFeedback }: AtendentesChamadosPaine
           </div>
         )}
       </Card>
+
+      <VisualizadoresDashboardChamadosPainel
+        usuarios={usuarios}
+        setores={setoresAceite.filter((setor) => setor.aceitaChamados)}
+        onFeedback={onFeedback}
+      />
 
       <ConfirmDialog
         open={removendo !== null}

@@ -163,6 +163,15 @@ export interface ChamadosAtendente {
   setorNome: string;
 }
 
+/* Espelho de src/lib/chamados/visualizadores-dashboard.ts -- vê o dashboard do setor sem ser atendente. */
+export interface VisualizadorDashboardChamados {
+  id: string;
+  usuarioId: string;
+  usuarioNome: string;
+  setorId: string;
+  setorNome: string;
+}
+
 export interface SetorAceiteChamados {
   id: string;
   nome: string;

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { requireAtendenteChamadosApi } from "@/lib/chamados/autorizacao-chamados";
+import { requireDashboardChamadosApi } from "@/lib/chamados/autorizacao-chamados";
 import { buscarEstatisticasChamados, filtrosDashboardDaUrl } from "@/lib/chamados/dashboard";
 import { comMetricasApi } from "@/lib/monitoramento/metricas";
 
@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 async function handleGET(request: Request) {
-  const resultadoAcesso = await requireAtendenteChamadosApi();
+  const resultadoAcesso = await requireDashboardChamadosApi();
   if (resultadoAcesso.negado) return resultadoAcesso.negado;
 
   const { setorIds } = resultadoAcesso.acesso;

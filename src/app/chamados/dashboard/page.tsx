@@ -7,7 +7,7 @@ import {
   listarSetoresParaChamado,
   listarUnidadesComChamados,
 } from "@/lib/chamados/chamados";
-import { requireAtendenteChamados } from "@/lib/chamados/autorizacao-chamados";
+import { requireDashboardChamados } from "@/lib/chamados/autorizacao-chamados";
 import { DashboardChamadosPage } from "@/modules/chamados/components/DashboardChamadosPage";
 
 interface PageProps {
@@ -24,12 +24,13 @@ interface PageProps {
 }
 
 export default async function Page({ searchParams }: PageProps) {
-  const { usuario, setorIds } = await requireAtendenteChamados();
+  const { usuario, setorIds, ehAtendente } = await requireDashboardChamados();
   await registrarAcessoModuloSemFalhar(usuario.id, "chamados-dashboard");
 
   /*
-   * Admin (setorIds null) vê todos os setores; atendente, só os que atende
-   * -- nos números (API) e também nas opções de cada filtro.
+   * Admin (setorIds null) vê todos os setores; atendente e visualizador do
+   * dashboard, só os liberados -- nos números (API) e também nas opções de
+   * cada filtro.
    */
   const [todosSetores, todasCategorias, empresas, unidades, departamentos, params] =
     await Promise.all([
@@ -52,6 +53,7 @@ export default async function Page({ searchParams }: PageProps) {
       unidades={unidades}
       departamentos={departamentos}
       fullscreen={params.fullscreen === "1"}
+      ehAtendente={ehAtendente}
       filtrosIniciais={{
         setorId: params.setorId ?? "",
         empresa: params.empresa ?? "",

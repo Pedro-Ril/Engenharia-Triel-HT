@@ -16,6 +16,7 @@ import type {
   SetorAceiteChamados,
   StatusChamado,
   UsuarioCopiaChamado,
+  VisualizadorDashboardChamados,
 } from "../types/chamados.types";
 
 export interface UsuarioParaSelecao {
@@ -378,6 +379,29 @@ export async function removerAtendenteChamados(id: string): Promise<ApiEnvelope<
   const response = await fetch(`/api/admin/chamados/atendentes/${id}`, {
     method: "DELETE",
   });
+  return parseResponse(response);
+}
+
+export async function listarVisualizadoresDashboardChamados(): Promise<VisualizadorDashboardChamados[]> {
+  const response = await fetch("/api/admin/chamados/visualizadores-dashboard");
+  const body = await parseResponse<VisualizadorDashboardChamados[]>(response);
+  return body.data ?? [];
+}
+
+export async function adicionarVisualizadorDashboardChamados(dados: {
+  usuarioId: string;
+  setorId: string;
+}): Promise<ApiEnvelope<VisualizadorDashboardChamados>> {
+  const response = await fetch("/api/admin/chamados/visualizadores-dashboard", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dados),
+  });
+  return parseResponse(response);
+}
+
+export async function removerVisualizadorDashboardChamados(id: string): Promise<ApiEnvelope<null>> {
+  const response = await fetch(`/api/admin/chamados/visualizadores-dashboard/${id}`, { method: "DELETE" });
   return parseResponse(response);
 }
 

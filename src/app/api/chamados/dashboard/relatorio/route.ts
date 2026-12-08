@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 
-import { requireAtendenteChamadosApi } from "@/lib/chamados/autorizacao-chamados";
+import { requireDashboardChamadosApi } from "@/lib/chamados/autorizacao-chamados";
 import {
   LIMITE_RELATORIO_CHAMADOS,
   filtrosDashboardDaUrl,
@@ -13,11 +13,11 @@ export const dynamic = "force-dynamic";
 
 /*
  * Lista de chamados do relatório exportado do dashboard (PDF/Excel) -- mesmos
- * filtros e mesmo escopo de setor do dashboard (admin vê tudo; atendente, só
- * os setores que atende).
+ * filtros e mesmo escopo de setor do dashboard (admin vê tudo; atendente e
+ * visualizador do dashboard, só os setores liberados -- ver requireDashboardChamadosApi).
  */
 async function handleGET(request: Request) {
-  const resultadoAcesso = await requireAtendenteChamadosApi();
+  const resultadoAcesso = await requireDashboardChamadosApi();
   if (resultadoAcesso.negado) return resultadoAcesso.negado;
 
   const { setorIds } = resultadoAcesso.acesso;
