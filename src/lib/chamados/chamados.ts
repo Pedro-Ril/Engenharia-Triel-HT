@@ -169,6 +169,43 @@ export async function listarDepartamentosComChamados(
   return result.recordset.map((row) => row.solicitante_departamento);
 }
 
+export interface OpcaoAtendenteFiltro {
+  id: string;
+  nome: string;
+}
+
+/*
+ * Quem já foi atendente (responsável ou adicional) de algum chamado do
+ * escopo -- para o filtro "Atendente" da fila. Sai do histórico dos
+ * chamados, não do cadastro de atendentes: assim entram administradores
+ * que atenderam e quem já deixou de ser atendente mas ainda tem chamado.
+ */
+export async function listarAtendentesComChamados(
+  setorIds: string[] | null
+): Promise<OpcaoAtendenteFiltro[]> {
+  const pool = await getSqlServerPool();
+  const request = pool.request();
+  const escopo = aplicarEscopoSetores(request, setorIds, "c.[setor_id]");
+
+  const result = await request.query<OpcaoAtendenteFiltro>(`
+    SELECT CONVERT(VARCHAR(36), u.[id]) AS [id], u.[nome_exibicao] AS [nome]
+    FROM dbo.portal_usuarios AS u
+    WHERE u.[id] IN (
+      SELECT c.[atendente_usuario_id]
+      FROM dbo.portal_chamados AS c
+      WHERE c.[atendente_usuario_id] IS NOT NULL${escopo}
+      UNION
+      SELECT aa.[usuario_id]
+      FROM dbo.portal_chamados_atendentes_adicionais AS aa
+      INNER JOIN dbo.portal_chamados AS c ON c.[id] = aa.[chamado_id]
+      WHERE 1 = 1${escopo}
+    )
+    ORDER BY u.[nome_exibicao];
+  `);
+
+  return result.recordset;
+}
+
 export interface OpcaoUnidadeFiltro {
   id: string;
   rotulo: string;
@@ -1023,6 +1060,8 @@ export interface FiltrosFila {
   unidadeId?: string;
   departamento?: string;
   categoriaId?: string;
+  /* Id do usuário (responsável OU adicional) ou "sem" para chamados ainda sem atendente. */
+  atendente?: string;
   status?: StatusChamado;
   prioridade?: PrioridadeChamado;
   busca?: string;
@@ -1111,6 +1150,18 @@ export async function listarFilaAtendimento(
   if (filtros.categoriaId) {
     request.input("categoriaIdFiltro", sql.UniqueIdentifier, filtros.categoriaId);
     condicoes.push(`c.[categoria_id] = @categoriaIdFiltro`);
+  }
+
+  if (filtros.atendente === "sem") {
+    condicoes.push(`c.[atendente_usuario_id] IS NULL`);
+  } else if (filtros.atendente) {
+    request.input("atendenteFiltro", sql.UniqueIdentifier, filtros.atendente);
+    condicoes.push(
+      `(c.[atendente_usuario_id] = @atendenteFiltro OR EXISTS (
+        SELECT 1 FROM dbo.portal_chamados_atendentes_adicionais AS aaf
+        WHERE aaf.[chamado_id] = c.[id] AND aaf.[usuario_id] = @atendenteFiltro
+      ))`
+    );
   }
 
   if (filtros.status) {

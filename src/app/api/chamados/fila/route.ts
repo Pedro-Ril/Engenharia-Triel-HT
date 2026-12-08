@@ -40,6 +40,8 @@ async function handleGET(request: Request) {
   const unidadeId = uuidOuUndefined(url.searchParams.get("unidadeId"));
   const departamento = url.searchParams.get("departamento") ?? undefined;
   const categoriaId = url.searchParams.get("categoriaId") ?? undefined;
+  const atendenteParam = url.searchParams.get("atendente");
+  const atendente = atendenteParam === "sem" ? "sem" : uuidOuUndefined(atendenteParam);
   const pagina = Math.max(1, Number(url.searchParams.get("pagina")) || 1);
   /* Visões de gráfico/kanban pedem um lote maior (sem paginação de servidor) para agrupar tudo de uma vez. */
   const porPagina = Math.min(500, Math.max(1, Number(url.searchParams.get("porPagina")) || 20));
@@ -52,6 +54,7 @@ async function handleGET(request: Request) {
       unidadeId,
       departamento,
       categoriaId,
+      atendente,
       status: statusValidos.includes(statusParam as StatusChamado)
         ? (statusParam as StatusChamado)
         : undefined,

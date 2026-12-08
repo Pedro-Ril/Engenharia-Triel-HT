@@ -290,6 +290,8 @@ export async function listarFilaAtendimento(params: {
   unidadeId?: string;
   departamento?: string;
   categoriaId?: string;
+  /* Id do usuário ou "sem" (chamados sem atendente). */
+  atendente?: string;
   pagina?: number;
   porPagina?: number;
 }): Promise<ApiEnvelope<FilaAtendimentoData>> {
@@ -302,6 +304,7 @@ export async function listarFilaAtendimento(params: {
   if (params.unidadeId) query.set("unidadeId", params.unidadeId);
   if (params.departamento) query.set("departamento", params.departamento);
   if (params.categoriaId) query.set("categoriaId", params.categoriaId);
+  if (params.atendente) query.set("atendente", params.atendente);
   if (params.pagina) query.set("pagina", String(params.pagina));
   if (params.porPagina) query.set("porPagina", String(params.porPagina));
 

@@ -95,6 +95,11 @@ export interface OpcaoUnidadeFiltro {
   rotulo: string;
 }
 
+export interface OpcaoAtendenteFiltro {
+  id: string;
+  nome: string;
+}
+
 /* Só a fila de atendimento devolve esse campo extra — ver listarFilaAtendimento no servidor. */
 export interface ChamadoResumoFila extends ChamadoResumo {
   temInteracaoNova: boolean;

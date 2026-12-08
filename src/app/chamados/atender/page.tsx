@@ -2,6 +2,7 @@ import { registrarAcessoModuloSemFalhar } from "@/lib/auth/acesso-modulo";
 import { listarCategoriasAtivas } from "@/lib/chamados/categorias";
 import {
   filtrarPorSetoresAtendidos,
+  listarAtendentesComChamados,
   listarDepartamentosComChamados,
   listarEmpresasComChamados,
   listarSetoresParaChamado,
@@ -15,12 +16,13 @@ export default async function Page() {
   await registrarAcessoModuloSemFalhar(usuario.id, "chamados-atender");
 
   /* Mesmo escopo do dashboard: admin vê todos os setores; atendente, só os dele (também nos filtros). */
-  const [todosSetores, todasCategorias, empresas, unidades, departamentos] = await Promise.all([
+  const [todosSetores, todasCategorias, empresas, unidades, departamentos, atendentes] = await Promise.all([
     listarSetoresParaChamado(),
     listarCategoriasAtivas(),
     listarEmpresasComChamados(setorIds),
     listarUnidadesComChamados(setorIds),
     listarDepartamentosComChamados(setorIds),
+    listarAtendentesComChamados(setorIds),
   ]);
 
   const setores = filtrarPorSetoresAtendidos(todosSetores, setorIds, (setor) => setor.id);
@@ -33,6 +35,8 @@ export default async function Page() {
       empresas={empresas}
       unidades={unidades}
       departamentos={departamentos}
+      atendentes={atendentes}
+      usuarioAtualId={usuario.id}
     />
   );
 }

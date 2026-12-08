@@ -58,6 +58,7 @@ import type {
   CategoriaChamado,
   ChamadoResumoFila,
   OpcaoEmpresaFiltro,
+  OpcaoAtendenteFiltro,
   OpcaoUnidadeFiltro,
   PrioridadeChamado,
   SetorChamado,
@@ -75,6 +76,8 @@ interface FilaAtendimentoPageProps {
   empresas: OpcaoEmpresaFiltro[];
   unidades: OpcaoUnidadeFiltro[];
   departamentos: string[];
+  atendentes: OpcaoAtendenteFiltro[];
+  usuarioAtualId: string;
 }
 
 const ITENS_POR_PAGINA_LISTA = 25;
@@ -230,6 +233,8 @@ export function FilaAtendimentoPage({
   empresas,
   unidades,
   departamentos,
+  atendentes,
+  usuarioAtualId,
 }: FilaAtendimentoPageProps) {
   const router = useRouter();
 
@@ -241,6 +246,7 @@ export function FilaAtendimentoPage({
   const [unidadeId, setUnidadeId] = useState("");
   const [departamento, setDepartamento] = useState("");
   const [categoriaId, setCategoriaId] = useState("");
+  const [atendente, setAtendente] = useState("");
   const [buscaDigitada, setBuscaDigitada] = useState("");
   const [busca, setBusca] = useState("");
   const [paginaLista, setPaginaLista] = useState(1);
@@ -312,6 +318,7 @@ export function FilaAtendimentoPage({
       unidadeId: unidadeId || undefined,
       departamento: departamento || undefined,
       categoriaId: categoriaId || undefined,
+      atendente: atendente || undefined,
       busca: busca || undefined,
       pagina: 1,
       porPagina: LIMITE_BUSCA,
@@ -329,7 +336,7 @@ export function FilaAtendimentoPage({
     return () => {
       cancelado = true;
     };
-  }, [status, prioridade, setorId, empresa, unidadeId, departamento, categoriaId, busca]);
+  }, [status, prioridade, setorId, empresa, unidadeId, departamento, categoriaId, atendente, busca]);
 
   const itensVisiveis = useMemo(
     () => (ocultarFechados ? itens.filter((item) => !STATUS_OCULTAVEIS.has(item.status)) : itens),
@@ -370,6 +377,15 @@ export function FilaAtendimentoPage({
         value: categoria.id,
         label: setorId ? categoria.nome : `${categoria.nome} (${categoria.setorNome})`,
       })),
+  ];
+
+  /* Responsável ou adicional. O próprio usuário vem logo depois de "Todos", mesmo sem chamado ainda. */
+  const outrosAtendentes = atendentes.filter((opcao) => opcao.id.toLowerCase() !== usuarioAtualId.toLowerCase());
+  const opcoesAtendente = [
+    { value: "", label: "Todos" },
+    { value: usuarioAtualId, label: "Meus chamados" },
+    { value: "sem", label: "Sem atendente" },
+    ...outrosAtendentes.map((opcao) => ({ value: opcao.id, label: opcao.nome })),
   ];
 
   const totalPaginasLista = Math.max(1, Math.ceil(itensVisiveis.length / ITENS_POR_PAGINA_LISTA));
@@ -523,6 +539,19 @@ export function FilaAtendimentoPage({
                   options={opcoesCategoria}
                   onValueChange={(valor) => {
                     setCategoriaId(valor);
+                    setPaginaLista(1);
+                  }}
+                />
+              </Field>
+            </div>
+
+            <div className={styles.filaFiltroCampo}>
+              <Field label="Atendente">
+                <Dropdown
+                  value={atendente}
+                  options={opcoesAtendente}
+                  onValueChange={(valor) => {
+                    setAtendente(valor);
                     setPaginaLista(1);
                   }}
                 />
