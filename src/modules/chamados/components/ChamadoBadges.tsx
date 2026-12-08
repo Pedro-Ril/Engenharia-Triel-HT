@@ -1,5 +1,8 @@
 import { Badge } from "@/components/ui/Badge";
-import type { PrioridadeChamado, StatusChamado } from "../types/chamados.types";
+import { Tooltip } from "@/components/ui/Tooltip";
+
+import type { PausaAtualResumo, PrioridadeChamado, StatusChamado } from "../types/chamados.types";
+import styles from "./ChamadoBadges.module.css";
 
 const STATUS_CONFIG: Record<
   StatusChamado,
@@ -28,9 +31,46 @@ export function rotuloStatusChamado(status: StatusChamado, motivoPausa?: string 
   return status === "pausado" && motivoPausa ? motivoPausa : STATUS_CONFIG[status].label;
 }
 
-export function StatusBadge({ status, motivoPausa }: { status: StatusChamado; motivoPausa?: string | null }) {
+function formatarDataHora(valorIso: string): string {
+  return new Date(valorIso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+}
+
+/*
+ * Selo de status. Chamado pausado com `pausa` informada: parar o mouse em
+ * cima (ou focar com o teclado) mostra quem pausou, quando e a observação.
+ */
+export function StatusBadge({
+  status,
+  motivoPausa,
+  pausa,
+}: {
+  status: StatusChamado;
+  motivoPausa?: string | null;
+  pausa?: PausaAtualResumo | null;
+}) {
   const config = STATUS_CONFIG[status];
-  return <Badge variant={config.variant}>{rotuloStatusChamado(status, motivoPausa)}</Badge>;
+  const rotulo = rotuloStatusChamado(status, motivoPausa);
+
+  if (status !== "pausado" || !pausa) {
+    return <Badge variant={config.variant}>{rotulo}</Badge>;
+  }
+
+  return (
+    <Tooltip
+      content={
+        <span className={styles.tooltipPausa}>
+          <span className={styles.tooltipPausaTopo}>
+            Pausado por {pausa.pausadoPorNome} em {formatarDataHora(pausa.pausadoEm)}
+          </span>
+          <span>{pausa.observacao}</span>
+        </span>
+      }
+    >
+      <span className={styles.gatilhoPausa} tabIndex={0}>
+        <Badge variant={config.variant}>{rotulo}</Badge>
+      </span>
+    </Tooltip>
+  );
 }
 
 export function PrioridadeBadge({ prioridade }: { prioridade: PrioridadeChamado }) {

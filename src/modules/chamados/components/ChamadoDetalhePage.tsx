@@ -747,7 +747,7 @@ export function ChamadoDetalhePage({
         }
         actions={
           <Stack direction="row" gap={8}>
-            <StatusBadge status={chamado.status} motivoPausa={chamado.motivoPausa} />
+            <StatusBadge status={chamado.status} motivoPausa={chamado.motivoPausa} pausa={chamado.pausaAtual} />
             <PrioridadeBadge prioridade={chamado.prioridade} />
           </Stack>
         }
@@ -1287,7 +1287,7 @@ export function ChamadoDetalhePage({
                 />
               </Field>
 
-              <Field label="Anexos" hint="até 10 MB por arquivo">
+              <Field label="Anexos">
                 <FileUpload
                   multiple
                   botaoCamera

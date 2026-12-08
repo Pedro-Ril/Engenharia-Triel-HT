@@ -1,0 +1,24 @@
+/* Selo de status de chamado pausado: o tooltip mostra quem pausou, quando e a observação. */
+.gatilhoPausa {
+  display: inline-flex;
+  border-radius: 999px;
+  cursor: help;
+}
+
+.gatilhoPausa:focus-visible {
+  outline: 2px solid var(--primary-ring);
+  outline-offset: 2px;
+}
+
+.tooltipPausa {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-width: 320px;
+  white-space: pre-line;
+  text-align: left;
+}
+
+.tooltipPausaTopo {
+  font-weight: 700;
+}

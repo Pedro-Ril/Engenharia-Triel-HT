@@ -117,97 +117,87 @@
   line-height: 1.4;
 }
 
-/* Só em tela de toque (ver botaoGaleria/botaoCamera em FileUpload.tsx). */
-.botoesToque {
+/*
+ * Tela de toque com câmera/galeria (ver botaoCamera/botaoGaleria em
+ * FileUpload.tsx): o card tracejado passa a ter três botões iguais --
+ * Arquivos, Câmera, Galeria -- em vez do "arraste aqui". No computador
+ * (mouse) este bloco não aparece e fica o botão grande de sempre.
+ */
+.toque {
   display: none;
-  margin-top: 10px;
-  gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-}
-
-.descricaoToque {
-  display: none;
-}
-
-.galeriaButton {
   width: 100%;
-  min-height: 52px;
-  padding: 12px 16px;
+  padding: 12px;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.botoesToque {
+  /* Uma coluna por botão (2 ou 3), todas da mesma largura. */
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.botaoToque {
+  min-height: 76px;
+  padding: 10px 6px;
 
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  gap: 6px;
 
-  border: 1px solid var(--primary-soft-border);
+  border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--bg-surface);
 
   color: var(--primary);
-  text-align: left;
+  font-size: 14px;
+  font-weight: 700;
   cursor: pointer;
 }
 
-.galeriaButton svg {
-  width: 22px;
-  height: 22px;
-  flex: 0 0 22px;
+.botaoToque svg {
+  width: 24px;
+  height: 24px;
 }
 
-.galeriaButton:active:not(:disabled) {
+.botaoToque:active:not(:disabled) {
   background: var(--primary-soft);
+  border-color: var(--primary-soft-border);
 }
 
-.galeriaButton:focus-visible {
+.botaoToque:focus-visible {
   outline: 3px solid var(--primary-ring);
   outline-offset: 2px;
 }
 
-.galeriaButton:disabled {
+.botaoToque:disabled {
   cursor: not-allowed;
   opacity: 0.65;
 }
 
-.galeriaTexto {
-  display: flex;
-  flex-direction: column;
-  gap: 1px;
-  font-size: 14px;
-}
-
-.galeriaTexto span {
-  color: var(--text-muted);
-  font-size: 12px;
+.toque .rules {
+  margin-top: 0;
+  text-align: center;
 }
 
 @media (pointer: coarse) {
-  .botoesToque {
-    display: grid;
+  .toque {
+    display: flex;
   }
 
-  .descricaoMouse {
+  .selectButtonSoMouse {
     display: none;
   }
 
-  .descricaoToque {
-    display: inline;
-  }
-
-  /* Sem arrastar no celular, a área grande só ocupava tela. */
-  .upload,
-  .selectButton {
-    min-height: 96px;
-  }
-
-  .selectButton {
-    flex-direction: row;
-    padding: 14px 16px;
-  }
-
-  .uploadContent {
-    align-items: flex-start;
-    text-align: left;
+  .upload:has(.toque) {
+    min-height: 0;
   }
 }
+
 
 .fileList {
   margin-top: 10px;

@@ -290,6 +290,8 @@ export interface ChamadoResumo {
   status: StatusChamado;
   /* Pausado com motivo cadastrado: o nome do motivo, que aparece no lugar de "Pausado". */
   motivoPausa: string | null;
+  /* Pausa em aberto (só em chamado pausado) -- vai no tooltip do selo de status. */
+  pausaAtual: PausaAtualResumo | null;
   prioridade: PrioridadeChamado;
   solicitanteNome: string;
   atendenteNome: string | null;
@@ -303,6 +305,13 @@ export interface ChamadoResumo {
   publico: boolean;
   criadoEm: string;
   atualizadoEm: string;
+}
+
+export interface PausaAtualResumo {
+  /* "Motivo - observação" com motivo cadastrado; só a observação sem. */
+  observacao: string;
+  pausadoPorNome: string;
+  pausadoEm: string;
 }
 
 export interface Chamado extends ChamadoResumo {
@@ -365,11 +374,10 @@ const colunasChamado = `
   s.[nome] AS [setor_nome],
   c.[titulo],
   c.[status],
-  CASE WHEN c.[status] = 'pausado' THEN (
-    SELECT TOP (1) pm.[motivo_pausa_nome]
-    FROM dbo.portal_chamados_pausas AS pm
-    WHERE pm.[chamado_id] = c.[id] AND pm.[retomado_em] IS NULL
-  ) END AS [motivo_pausa],
+  pausaAberta.[motivo_pausa_nome] AS [motivo_pausa],
+  pausaAberta.[motivo] AS [pausa_observacao],
+  pausaAberta.[pausado_por_nome] AS [pausa_por_nome],
+  CONVERT(VARCHAR(33), pausaAberta.[pausado_em], 126) AS [pausa_em],
   c.[prioridade],
   c.[solicitante_usuario_id],
   c.[solicitante_nome],
@@ -401,6 +409,12 @@ const juncoesChamado = `
   LEFT JOIN dbo.portal_usuarios AS atendente ON atendente.[id] = c.[atendente_usuario_id]
   LEFT JOIN dbo.portal_chamados_categorias AS categoria ON categoria.[id] = c.[categoria_id]
   LEFT JOIN dbo.portal_usuarios AS criadoPor ON criadoPor.[id] = c.[criado_por_usuario_id]
+  /* Pausa em aberto (só em chamado pausado): motivo para o selo, observação para o tooltip. */
+  OUTER APPLY (
+    SELECT TOP (1) pa.[motivo_pausa_nome], pa.[motivo], pa.[pausado_por_nome], pa.[pausado_em]
+    FROM dbo.portal_chamados_pausas AS pa
+    WHERE c.[status] = 'pausado' AND pa.[chamado_id] = c.[id] AND pa.[retomado_em] IS NULL
+  ) AS pausaAberta
 `;
 
 interface ChamadoRow {
@@ -411,6 +425,9 @@ interface ChamadoRow {
   titulo: string;
   status: string;
   motivo_pausa: string | null;
+  pausa_observacao: string | null;
+  pausa_por_nome: string | null;
+  pausa_em: string | null;
   prioridade: string;
   solicitante_usuario_id: string | null;
   solicitante_nome: string | null;
@@ -446,6 +463,14 @@ function mapChamadoRow(row: ChamadoRow): Chamado {
     titulo: row.titulo,
     status: row.status as StatusChamado,
     motivoPausa: row.motivo_pausa,
+    pausaAtual:
+      row.pausa_em && row.pausa_observacao !== null
+        ? {
+            observacao: descreverObservacaoPausa(row.motivo_pausa, row.pausa_observacao),
+            pausadoPorNome: row.pausa_por_nome ?? "",
+            pausadoEm: row.pausa_em,
+          }
+        : null,
     prioridade: row.prioridade as PrioridadeChamado,
     solicitanteNome: row.solicitante_nome ?? "",
     solicitanteUsuarioId: row.solicitante_usuario_id,

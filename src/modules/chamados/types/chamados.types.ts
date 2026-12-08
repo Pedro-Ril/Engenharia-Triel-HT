@@ -51,6 +51,8 @@ export interface ChamadoResumo {
   status: StatusChamado;
   /* Pausado com motivo cadastrado: o nome do motivo, que aparece no lugar de "Pausado". */
   motivoPausa: string | null;
+  /* Pausa em aberto (só em chamado pausado) -- vai no tooltip do selo de status. */
+  pausaAtual: PausaAtualResumo | null;
   prioridade: PrioridadeChamado;
   solicitanteNome: string;
   atendenteNome: string | null;
@@ -64,6 +66,14 @@ export interface ChamadoResumo {
   publico: boolean;
   criadoEm: string;
   atualizadoEm: string;
+}
+
+/* Espelho de src/lib/chamados/chamados.ts (PausaAtualResumo). */
+export interface PausaAtualResumo {
+  /* "Motivo - observação" com motivo cadastrado; só a observação sem. */
+  observacao: string;
+  pausadoPorNome: string;
+  pausadoEm: string;
 }
 
 /* Espelho de src/lib/empresas/unidades.ts (OpcoesUnidadeChamado). */

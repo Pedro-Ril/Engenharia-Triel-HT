@@ -696,7 +696,7 @@ export function AbrirChamadoPage({
             />
           </Field>
 
-          <Field label="Anexos" hint="prints, documentos... até 10 MB por arquivo">
+          <Field label="Anexos" hint="prints, documentos ou fotos do problema">
             <FileUpload
               multiple
               botaoCamera
