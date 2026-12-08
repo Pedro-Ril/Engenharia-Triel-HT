@@ -532,7 +532,7 @@ export function ChamadoDetalhePage({
         } em ${formatarData(chamado.criadoEm)}`}
         actions={
           <Stack direction="row" gap={8}>
-            <StatusBadge status={chamado.status} />
+            <StatusBadge status={chamado.status} motivoPausa={chamado.motivoPausa} />
             <PrioridadeBadge prioridade={chamado.prioridade} />
           </Stack>
         }
@@ -557,7 +557,10 @@ export function ChamadoDetalhePage({
       )}
 
       {pausaAtual && (
-        <Alert variant="info" title="Chamado pausado">
+        <Alert
+          variant="info"
+          title={pausaAtual.motivoPausaNome ? `Chamado pausado — ${pausaAtual.motivoPausaNome}` : "Chamado pausado"}
+        >
           Pausado por {pausaAtual.pausadoPorNome} em {formatarData(pausaAtual.pausadoEm)} — o tempo do
           chamado não corre enquanto estiver pausado. Observação: {pausaAtual.motivo}
         </Alert>

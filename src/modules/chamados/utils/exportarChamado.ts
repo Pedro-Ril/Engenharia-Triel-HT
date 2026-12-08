@@ -40,6 +40,11 @@ export const STATUS_TEXTO: Record<StatusChamado, string> = {
   fechado: "Fechado",
 };
 
+/* Pausado com motivo cadastrado: o motivo no lugar de "Pausado" (mesma regra do selo na tela). */
+export function textoStatus(status: StatusChamado, motivoPausa?: string | null): string {
+  return status === "pausado" && motivoPausa ? motivoPausa : STATUS_TEXTO[status];
+}
+
 export const PRIORIDADE_TEXTO: Record<PrioridadeChamado, string> = {
   baixa: "Baixa",
   media: "Média",
@@ -166,7 +171,7 @@ export function textoDaMensagem(mensagem: ChamadoMensagem): string {
 function dadosDoChamado(chamado: Chamado): [string, string][] {
   const linhas: [string, string][] = [
     ["Título", chamado.titulo],
-    ["Status", STATUS_TEXTO[chamado.status]],
+    ["Status", textoStatus(chamado.status, chamado.motivoPausa)],
     ["Prioridade", PRIORIDADE_TEXTO[chamado.prioridade]],
     ["Setor", chamado.setorNome],
     ["Categoria", chamado.categoriaNome ?? "-"],
@@ -212,7 +217,7 @@ export function exportarChamadoPdf(chamado: Chamado): void {
     modulo: MODULO,
     titulo: "Relatório do Chamado",
     chip: `Nº ${chamado.numero}`,
-    selo: SELO_STATUS[chamado.status],
+    selo: { ...SELO_STATUS[chamado.status], texto: textoStatus(chamado.status, chamado.motivoPausa) },
   };
   const redesenharFaixa = () => desenharFaixa(doc, cabecalho);
 

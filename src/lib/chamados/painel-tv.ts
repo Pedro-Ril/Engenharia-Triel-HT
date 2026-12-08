@@ -30,6 +30,8 @@ export interface ChamadoTv {
   solicitanteDepartamento: string | null;
   atendenteNome: string | null;
   status: StatusChamado;
+  /* Pausado com motivo cadastrado: o nome do motivo (aparece no lugar de "Pausado"). */
+  motivoPausa: string | null;
   prioridade: PrioridadeChamado;
   criadoEm: string;
   minutosAberto: number;
@@ -92,6 +94,7 @@ interface ChamadoTvRow {
   solicitante_departamento: string | null;
   atendente_nome: string | null;
   status: string;
+  motivo_pausa: string | null;
   prioridade: string;
   criado_em: string;
   minutos_aberto: number;
@@ -106,6 +109,11 @@ const colunasChamadoTv = `
   c.[solicitante_departamento],
   atendente.[nome_exibicao] AS [atendente_nome],
   c.[status],
+  CASE WHEN c.[status] = 'pausado' THEN (
+    SELECT TOP (1) pm.[motivo_pausa_nome]
+    FROM dbo.portal_chamados_pausas AS pm
+    WHERE pm.[chamado_id] = c.[id] AND pm.[retomado_em] IS NULL
+  ) END AS [motivo_pausa],
   c.[prioridade],
   CONVERT(VARCHAR(33), c.[criado_em], 126) AS [criado_em],
   DATEDIFF(MINUTE, c.[criado_em], SYSDATETIME()) - pausa.[minutos] AS [minutos_aberto]
@@ -134,6 +142,7 @@ function mapChamadoTv(row: ChamadoTvRow): ChamadoTv {
     solicitanteDepartamento: row.solicitante_departamento,
     atendenteNome: row.atendente_nome,
     status: row.status as StatusChamado,
+    motivoPausa: row.motivo_pausa,
     prioridade: row.prioridade as PrioridadeChamado,
     criadoEm: row.criado_em,
     minutosAberto: Math.max(0, row.minutos_aberto),

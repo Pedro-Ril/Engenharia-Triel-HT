@@ -16,6 +16,11 @@ export type StatusChamado =
 /* Limite da observação da pausa/retomada (coluna NVARCHAR(1000)). */
 export const LIMITE_OBSERVACAO_PAUSA = 1000;
 
+/* Texto da pausa no histórico/e-mail: com motivo cadastrado, "Motivo - observação". */
+export function descreverObservacaoPausa(motivoPausaNome: string | null, observacao: string): string {
+  return motivoPausaNome ? `${motivoPausaNome} - ${observacao}` : observacao;
+}
+
 /*
  * Minutos que o chamado `c` passou pausado (pausas encerradas + a aberta até
  * agora). Entra depois do FROM/JOINs e antes do WHERE; use
@@ -283,6 +288,8 @@ export interface ChamadoResumo {
   setorNome: string;
   titulo: string;
   status: StatusChamado;
+  /* Pausado com motivo cadastrado: o nome do motivo, que aparece no lugar de "Pausado". */
+  motivoPausa: string | null;
   prioridade: PrioridadeChamado;
   solicitanteNome: string;
   atendenteNome: string | null;
@@ -329,6 +336,9 @@ export interface ChamadoPausa {
   id: string;
   pausadoEm: string;
   pausadoPorNome: string;
+  /* Nome do motivo cadastrado (foto do momento da pausa); null = pausa só com observação. */
+  motivoPausaNome: string | null;
+  /* Texto completo: "Motivo - observação" com motivo, só a observação sem. */
   motivo: string;
   retomadoEm: string | null;
   retomadoPorNome: string | null;
@@ -353,6 +363,11 @@ const colunasChamado = `
   s.[nome] AS [setor_nome],
   c.[titulo],
   c.[status],
+  CASE WHEN c.[status] = 'pausado' THEN (
+    SELECT TOP (1) pm.[motivo_pausa_nome]
+    FROM dbo.portal_chamados_pausas AS pm
+    WHERE pm.[chamado_id] = c.[id] AND pm.[retomado_em] IS NULL
+  ) END AS [motivo_pausa],
   c.[prioridade],
   c.[solicitante_usuario_id],
   c.[solicitante_nome],
@@ -392,6 +407,7 @@ interface ChamadoRow {
   setor_nome: string;
   titulo: string;
   status: string;
+  motivo_pausa: string | null;
   prioridade: string;
   solicitante_usuario_id: string | null;
   solicitante_nome: string | null;
@@ -425,6 +441,7 @@ function mapChamadoRow(row: ChamadoRow): Chamado {
     setorNome: row.setor_nome,
     titulo: row.titulo,
     status: row.status as StatusChamado,
+    motivoPausa: row.motivo_pausa,
     prioridade: row.prioridade as PrioridadeChamado,
     solicitanteNome: row.solicitante_nome ?? "",
     solicitanteUsuarioId: row.solicitante_usuario_id,
@@ -834,6 +851,7 @@ async function carregarPausas(chamadoId: string): Promise<ChamadoPausa[]> {
       id: string;
       pausado_em: string;
       pausado_por_nome: string;
+      motivo_pausa_nome: string | null;
       motivo: string;
       retomado_em: string | null;
       retomado_por_nome: string | null;
@@ -844,6 +862,7 @@ async function carregarPausas(chamadoId: string): Promise<ChamadoPausa[]> {
         CONVERT(VARCHAR(36), [id]) AS [id],
         CONVERT(VARCHAR(33), [pausado_em], 126) AS [pausado_em],
         [pausado_por_nome],
+        [motivo_pausa_nome],
         [motivo],
         CONVERT(VARCHAR(33), [retomado_em], 126) AS [retomado_em],
         [retomado_por_nome],
@@ -858,7 +877,8 @@ async function carregarPausas(chamadoId: string): Promise<ChamadoPausa[]> {
     id: row.id,
     pausadoEm: row.pausado_em,
     pausadoPorNome: row.pausado_por_nome,
-    motivo: row.motivo,
+    motivoPausaNome: row.motivo_pausa_nome,
+    motivo: descreverObservacaoPausa(row.motivo_pausa_nome, row.motivo),
     retomadoEm: row.retomado_em,
     retomadoPorNome: row.retomado_por_nome,
     observacaoRetomada: row.observacao_retomada,
@@ -1872,7 +1892,10 @@ export async function pausarChamado(params: {
   chamadoId: string;
   usuarioId: string;
   usuarioNome: string;
+  /* Observação digitada (obrigatória). */
   motivo: string;
+  /* Motivo cadastrado, opcional -- já validado (ativo e do setor do chamado) pela rota. */
+  motivoPausa?: { id: string; nome: string } | null;
 }): Promise<boolean> {
   const pool = await getSqlServerPool();
   const transaction = new sql.Transaction(pool);
@@ -1882,6 +1905,8 @@ export async function pausarChamado(params: {
     const request = new sql.Request(transaction);
     request.input("chamadoId", sql.UniqueIdentifier, params.chamadoId);
     request.input("usuarioId", sql.UniqueIdentifier, params.usuarioId);
+
+    const motivoPausa = params.motivoPausa ?? null;
 
     const result = await request.query(`
       UPDATE dbo.portal_chamados
@@ -1901,17 +1926,19 @@ export async function pausarChamado(params: {
       pausa.input("usuarioId", sql.UniqueIdentifier, params.usuarioId);
       pausa.input("usuarioNome", sql.NVarChar(200), params.usuarioNome);
       pausa.input("motivo", sql.NVarChar(LIMITE_OBSERVACAO_PAUSA), params.motivo);
+      pausa.input("motivoPausaId", sql.UniqueIdentifier, motivoPausa?.id ?? null);
+      pausa.input("motivoPausaNome", sql.NVarChar(100), motivoPausa?.nome ?? null);
 
       await pausa.query(`
         INSERT INTO dbo.portal_chamados_pausas
-          ([chamado_id], [pausado_por_usuario_id], [pausado_por_nome], [motivo])
-        VALUES (@chamadoId, @usuarioId, @usuarioNome, @motivo);
+          ([chamado_id], [pausado_por_usuario_id], [pausado_por_nome], [motivo], [motivo_pausa_id], [motivo_pausa_nome])
+        VALUES (@chamadoId, @usuarioId, @usuarioNome, @motivo, @motivoPausaId, @motivoPausaNome);
       `);
 
       await registrarMensagemSistema(
         transaction,
         params.chamadoId,
-        `${params.usuarioNome} pausou o chamado.\nMotivo: ${params.motivo}`
+        `${params.usuarioNome} pausou o chamado.\nMotivo: ${descreverObservacaoPausa(motivoPausa?.nome ?? null, params.motivo)}`
       );
     }
 

@@ -8,7 +8,9 @@ import type {
   ChamadoResumoFila,
   EstatisticasChamados,
   EventoNotificacaoChamado,
+  MotivoPausaChamado,
   NotificacaoEmailChamado,
+  OpcaoMotivoPausa,
   OpcoesUnidadeChamado,
   PainelTvChamados,
   PrioridadeChamado,
@@ -218,12 +220,23 @@ export function fecharChamado(numero: number, nome?: string | null) {
 }
 
 /* Pausa: observação obrigatória (vai para o histórico e para o e-mail do solicitante). */
-export async function pausarChamado(numero: number, motivo: string): Promise<ApiEnvelope<Chamado>> {
+/* `motivo` = observação (obrigatória); `motivoPausaId` = motivo cadastrado do setor (opcional). */
+export async function pausarChamado(
+  numero: number,
+  motivo: string,
+  motivoPausaId?: string | null
+): Promise<ApiEnvelope<Chamado>> {
   const response = await fetch(`/api/chamados/${numero}/pausar`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ motivo }),
+    body: JSON.stringify({ motivo, motivoPausaId: motivoPausaId || undefined }),
   });
+  return parseResponse(response);
+}
+
+/* Motivos de pausa ativos do setor do chamado (tela de pausar). */
+export async function listarMotivosPausaDoChamado(numero: number): Promise<ApiEnvelope<OpcaoMotivoPausa[]>> {
+  const response = await fetch(`/api/chamados/${numero}/motivos-pausa`);
   return parseResponse(response);
 }
 
@@ -476,6 +489,48 @@ export async function atualizarCategoriaChamados(
 
 export async function excluirCategoriaChamados(id: string): Promise<ApiEnvelope<null>> {
   const response = await fetch(`/api/admin/chamados/categorias/${id}`, {
+    method: "DELETE",
+  });
+  return parseResponse(response);
+}
+
+/* =========================================================
+   ADMIN — motivos de pausa
+   ========================================================= */
+
+export async function listarMotivosPausaChamados(): Promise<MotivoPausaChamado[]> {
+  const response = await fetch("/api/admin/chamados/motivos-pausa");
+  const body = await parseResponse<MotivoPausaChamado[]>(response);
+  return body.data ?? [];
+}
+
+export async function criarMotivoPausaChamados(dados: {
+  setorId: string;
+  nome: string;
+  ordem: number;
+}): Promise<ApiEnvelope<MotivoPausaChamado>> {
+  const response = await fetch("/api/admin/chamados/motivos-pausa", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dados),
+  });
+  return parseResponse(response);
+}
+
+export async function atualizarMotivoPausaChamados(
+  id: string,
+  dados: { nome?: string; ordem?: number; ativo?: boolean }
+): Promise<ApiEnvelope<MotivoPausaChamado>> {
+  const response = await fetch(`/api/admin/chamados/motivos-pausa/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(dados),
+  });
+  return parseResponse(response);
+}
+
+export async function excluirMotivoPausaChamados(id: string): Promise<ApiEnvelope<null>> {
+  const response = await fetch(`/api/admin/chamados/motivos-pausa/${id}`, {
     method: "DELETE",
   });
   return parseResponse(response);

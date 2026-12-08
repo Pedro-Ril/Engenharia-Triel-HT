@@ -49,6 +49,8 @@ export interface ChamadoResumo {
   setorNome: string;
   titulo: string;
   status: StatusChamado;
+  /* Pausado com motivo cadastrado: o nome do motivo, que aparece no lugar de "Pausado". */
+  motivoPausa: string | null;
   prioridade: PrioridadeChamado;
   solicitanteNome: string;
   atendenteNome: string | null;
@@ -146,12 +148,31 @@ export interface ChamadoPausa {
   id: string;
   pausadoEm: string;
   pausadoPorNome: string;
+  /* Nome do motivo cadastrado (como era na hora da pausa); null = só observação. */
+  motivoPausaNome: string | null;
+  /* Texto completo: "Motivo - observação" com motivo, só a observação sem. */
   motivo: string;
   retomadoEm: string | null;
   retomadoPorNome: string | null;
   observacaoRetomada: string | null;
   /* Até a retomada; pausa ainda aberta conta até agora. */
   minutos: number;
+}
+
+/* Espelho de src/lib/chamados/motivos-pausa.ts (MotivoPausaChamado). */
+export interface MotivoPausaChamado {
+  id: string;
+  setorId: string;
+  setorNome: string;
+  nome: string;
+  ativo: boolean;
+  ordem: number;
+}
+
+/* Opção da tela de pausar (GET /api/chamados/[numero]/motivos-pausa). */
+export interface OpcaoMotivoPausa {
+  id: string;
+  nome: string;
 }
 
 export interface UsuarioCopiaChamado {
@@ -271,6 +292,8 @@ export interface ChamadoTv {
   solicitanteDepartamento: string | null;
   atendenteNome: string | null;
   status: StatusChamado;
+  /* Pausado com motivo cadastrado: o nome do motivo (aparece no lugar de "Pausado"). */
+  motivoPausa: string | null;
   prioridade: PrioridadeChamado;
   criadoEm: string;
   minutosAberto: number;

@@ -138,7 +138,7 @@ export function ConsultarChamadoForm() {
                   </div>
 
                   <div className={styles.resultadoBuscaBadges}>
-                    <StatusBadge status={chamado.status} />
+                    <StatusBadge status={chamado.status} motivoPausa={chamado.motivoPausa} />
                     <PrioridadeBadge prioridade={chamado.prioridade} />
                   </div>
                 </button>

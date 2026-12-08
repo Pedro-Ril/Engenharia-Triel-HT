@@ -69,7 +69,7 @@ function TabelaChamados({ chamados, mensagemVazia }: { chamados: ChamadoResumo[]
               <TableCell>{chamado.setorNome}</TableCell>
               <TableCell>{chamado.categoriaNome ?? "—"}</TableCell>
               <TableCell>
-                <StatusBadge status={chamado.status} />
+                <StatusBadge status={chamado.status} motivoPausa={chamado.motivoPausa} />
               </TableCell>
               <TableCell>
                 <PrioridadeBadge prioridade={chamado.prioridade} />

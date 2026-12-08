@@ -1,15 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { Field } from "@/components/ui/Field";
 import { Modal } from "@/components/ui/Modal";
 import { Stack } from "@/components/ui/Stack";
 import { Textarea } from "@/components/ui/Textarea";
 
-import { pausarChamado, retomarChamado } from "../services/chamados.service";
+import { listarMotivosPausaDoChamado, pausarChamado, retomarChamado } from "../services/chamados.service";
+import type { OpcaoMotivoPausa } from "../types/chamados.types";
 
 /* Mesmo limite da coluna (LIMITE_OBSERVACAO_PAUSA em src/lib/chamados/chamados.ts). */
 const LIMITE_OBSERVACAO = 1000;
@@ -26,19 +28,44 @@ interface PausaChamadoModalProps {
 /*
  * Pausa/retomada do chamado. O tempo pausado não conta no tempo do chamado;
  * a observação fica no histórico (conversa + lista de pausas) e vai no
- * e-mail ao solicitante.
+ * e-mail ao solicitante. Ao pausar, o motivo cadastrado do setor é opcional:
+ * com ele, o chamado aparece com o nome do motivo no lugar de "Pausado" e o
+ * texto da pausa vira "Motivo - observação".
  */
 export function PausaChamadoModal({ open, numero, modo, onClose, onConcluido }: PausaChamadoModalProps) {
   const [observacao, setObservacao] = useState("");
+  const [motivoPausaId, setMotivoPausaId] = useState("");
+  const [motivos, setMotivos] = useState<OpcaoMotivoPausa[]>([]);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
   const pausar = modo === "pausar";
   const vazia = !observacao.trim();
+  const motivoEscolhido = motivos.find((motivo) => motivo.id === motivoPausaId) ?? null;
+
+  /* Busca na hora de abrir: o setor do chamado pode ter mudado numa transferência. */
+  useEffect(() => {
+    if (!open || !pausar) return;
+    let cancelado = false;
+
+    listarMotivosPausaDoChamado(numero)
+      .then((resultado) => {
+        if (!cancelado) setMotivos(resultado.ok && resultado.data ? resultado.data : []);
+      })
+      .catch(() => {
+        /* Sem a lista, ainda dá para pausar só com a observação. */
+        if (!cancelado) setMotivos([]);
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [open, pausar, numero]);
 
   function fechar() {
     if (salvando) return;
     setObservacao("");
+    setMotivoPausaId("");
     setErro(null);
     onClose();
   }
@@ -54,10 +81,13 @@ export function PausaChamadoModal({ open, numero, modo, onClose, onConcluido }: 
 
     try {
       const texto = observacao.trim();
-      const resultado = pausar ? await pausarChamado(numero, texto) : await retomarChamado(numero, texto);
+      const resultado = pausar
+        ? await pausarChamado(numero, texto, motivoPausaId || null)
+        : await retomarChamado(numero, texto);
 
       if (resultado.ok) {
         setObservacao("");
+        setMotivoPausaId("");
         onConcluido();
       } else {
         setErro(resultado.message ?? `Não foi possível ${pausar ? "pausar" : "retomar"} o chamado.`);
@@ -92,12 +122,35 @@ export function PausaChamadoModal({ open, numero, modo, onClose, onConcluido }: 
       }
     >
       <Stack gap={16}>
+        {pausar && motivos.length > 0 && (
+          <Field
+            label="Motivo"
+            hint={
+              motivoEscolhido
+                ? `o chamado vai aparecer como "${motivoEscolhido.nome}"`
+                : 'opcional — sem motivo, o chamado aparece como "Pausado"'
+            }
+          >
+            <Dropdown
+              value={motivoPausaId}
+              disabled={salvando}
+              options={[
+                { value: "", label: "Sem motivo" },
+                ...motivos.map((motivo) => ({ value: motivo.id, label: motivo.nome })),
+              ]}
+              onValueChange={setMotivoPausaId}
+            />
+          </Field>
+        )}
+
         <Field
           label="Observação"
           required={pausar}
           hint={
             pausar
-              ? "por que o chamado está parado (ex: aguardando peça, retorno de terceiro)"
+              ? motivoEscolhido
+                ? `no histórico: "${motivoEscolhido.nome} - " + o que você escrever aqui`
+                : "por que o chamado está parado (ex: aguardando peça, retorno de terceiro)"
               : "opcional"
           }
         >

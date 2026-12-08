@@ -23,9 +23,14 @@ const PRIORIDADE_CONFIG: Record<
   urgente: { label: "Urgente", variant: "danger" },
 };
 
-export function StatusBadge({ status }: { status: StatusChamado }) {
+/* Rótulo do status; pausado com motivo cadastrado mostra o motivo no lugar de "Pausado". */
+export function rotuloStatusChamado(status: StatusChamado, motivoPausa?: string | null): string {
+  return status === "pausado" && motivoPausa ? motivoPausa : STATUS_CONFIG[status].label;
+}
+
+export function StatusBadge({ status, motivoPausa }: { status: StatusChamado; motivoPausa?: string | null }) {
   const config = STATUS_CONFIG[status];
-  return <Badge variant={config.variant}>{config.label}</Badge>;
+  return <Badge variant={config.variant}>{rotuloStatusChamado(status, motivoPausa)}</Badge>;
 }
 
 export function PrioridadeBadge({ prioridade }: { prioridade: PrioridadeChamado }) {

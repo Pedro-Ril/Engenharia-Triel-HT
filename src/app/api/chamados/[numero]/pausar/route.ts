@@ -1,8 +1,14 @@
 import { NextResponse } from "next/server";
 
 import { ValidationError } from "@/lib/auth/errors";
-import { isObject, requiredText } from "@/lib/auth/validation";
-import { buscarChamadoPorNumero, LIMITE_OBSERVACAO_PAUSA, pausarChamado } from "@/lib/chamados/chamados";
+import { isObject, optionalText, requiredText } from "@/lib/auth/validation";
+import {
+  buscarChamadoPorNumero,
+  descreverObservacaoPausa,
+  LIMITE_OBSERVACAO_PAUSA,
+  pausarChamado,
+} from "@/lib/chamados/chamados";
+import { buscarMotivoPausaValido } from "@/lib/chamados/motivos-pausa";
 import { origemPublicaEfetivaChamados } from "@/lib/chamados/chamados-config";
 import { carregarContextoAcao } from "@/lib/chamados/api-helpers";
 import { notificarSolicitanteChamado } from "@/lib/chamados/notificacoes-email";
@@ -15,7 +21,14 @@ interface RouteContext {
   params: Promise<{ numero: string }>;
 }
 
-/* Corpo: { motivo } -- obrigatório; vira a observação da pausa e aparece no histórico. */
+const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/*
+ * Corpo: { motivo, motivoPausaId? }. `motivo` é a observação (obrigatória);
+ * `motivoPausaId` é o motivo cadastrado do setor (opcional) -- com ele, o
+ * chamado aparece com o nome do motivo no lugar de "Pausado" e o texto da
+ * pausa vira "Motivo - observação".
+ */
 async function handlePOST(request: Request, context: RouteContext) {
   const { numero } = await context.params;
 
@@ -34,12 +47,20 @@ async function handlePOST(request: Request, context: RouteContext) {
   try {
     const body: unknown = await request.json().catch(() => null);
     const motivo = requiredText(isObject(body) ? body.motivo : undefined, "observação", LIMITE_OBSERVACAO_PAUSA);
+    const motivoPausaId = optionalText(isObject(body) ? body.motivoPausaId : undefined, "motivo da pausa", 60);
+
+    if (motivoPausaId && !uuidPattern.test(motivoPausaId)) {
+      throw new ValidationError("Motivo de pausa inválido.");
+    }
+
+    const motivoPausa = motivoPausaId ? await buscarMotivoPausaValido(motivoPausaId, chamado.setorId) : null;
 
     const sucesso = await pausarChamado({
       chamadoId: chamado.id,
       usuarioId: usuario.id,
       usuarioNome: usuario.nomeExibicao,
       motivo,
+      motivoPausa: motivoPausa ? { id: motivoPausa.id, nome: motivoPausa.nome } : null,
     });
 
     if (!sucesso) {
@@ -56,7 +77,7 @@ async function handlePOST(request: Request, context: RouteContext) {
         evento: "pausado",
         origem: await origemPublicaEfetivaChamados(request),
         autorNome: usuario.nomeExibicao,
-        mensagem: motivo ? { texto: motivo, formato: "texto" } : undefined,
+        mensagem: { texto: descreverObservacaoPausa(motivoPausa?.nome ?? null, motivo), formato: "texto" },
       });
     }
 

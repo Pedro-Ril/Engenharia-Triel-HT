@@ -49,6 +49,7 @@ import type { PortalSetor, PortalUsuarioAdmin } from "../types/adminPermissoes.t
 import type { FeedbackHandler } from "../types/toast.types";
 import styles from "./AdminPermissoes.module.css";
 import { ChamadosConfigPainel } from "./ChamadosConfigPainel";
+import { MotivosPausaChamadosPainel } from "./MotivosPausaChamadosPainel";
 import { NotificacoesEmailChamadosPainel } from "./NotificacoesEmailChamadosPainel";
 import { PrazosFechamentoChamadosPainel } from "./PrazosFechamentoChamadosPainel";
 import { VisualizadoresDashboardChamadosPainel } from "./VisualizadoresDashboardChamadosPainel";
@@ -470,6 +471,11 @@ export function AtendentesChamadosPainel({ onFeedback }: AtendentesChamadosPaine
           </Table>
         </Card>
       ))}
+
+      <MotivosPausaChamadosPainel
+        setores={setoresAceite.filter((setor) => setor.aceitaChamados)}
+        onFeedback={onFeedback}
+      />
 
       <Card
         title="Atendentes de chamados"

@@ -41,7 +41,7 @@ import { PalcoRodizio, useRodizio } from "@/modules/estoque-equipamentos-usados/
 
 import { buscarPainelTvChamados } from "../services/chamados.service";
 import type { ChamadoTv, PainelTvChamados, PrioridadeChamado, StatusChamado } from "../types/chamados.types";
-import { PRIORIDADE_LABELS, STATUS_LABELS } from "./ChamadoBadges";
+import { PRIORIDADE_LABELS, rotuloStatusChamado } from "./ChamadoBadges";
 import styles from "./PainelTvChamados.module.css";
 
 /*
@@ -436,7 +436,7 @@ function PaginaTabela({ pagina, totalEmAberto }: { pagina: Extract<Pagina, { tip
                 <td>
                   <span className={styles.status}>
                     <span className={styles.statusPonto} style={{ background: COR_STATUS[chamado.status] }} />
-                    {STATUS_LABELS[chamado.status].label}
+                    {rotuloStatusChamado(chamado.status, chamado.motivoPausa)}
                   </span>
                 </td>
                 <td className={`${styles.tempo} ${classeTempo(chamado.minutosAberto)}`}>

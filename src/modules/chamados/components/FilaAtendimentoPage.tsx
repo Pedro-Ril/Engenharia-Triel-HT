@@ -168,7 +168,7 @@ const COLUNAS_FILA: ColunaFila[] = [
   { chave: "contato", rotulo: "Contato", padrao: false, valor: (c) => c.solicitanteContato ?? "—" },
   { chave: "departamento", rotulo: "Departamento", padrao: true, valor: (c) => c.solicitanteDepartamento ?? "—" },
   { chave: "atendente", rotulo: "Atendente", padrao: true, valor: (c) => <AtendentesCelula chamado={c} /> },
-  { chave: "status", rotulo: "Status", padrao: true, valor: (c) => <StatusBadge status={c.status} /> },
+  { chave: "status", rotulo: "Status", padrao: true, valor: (c) => <StatusBadge status={c.status} motivoPausa={c.motivoPausa} /> },
   {
     chave: "prioridade",
     rotulo: "Prioridade",
@@ -776,6 +776,13 @@ export function FilaAtendimentoPage({
                     </div>
 
                     <p className={styles.kanbanCardTitulo}>{chamado.titulo}</p>
+
+                    {/* Coluna "Pausado": o motivo, quando houver, diz por que está parado. */}
+                    {chamado.status === "pausado" && chamado.motivoPausa && (
+                      <div>
+                        <StatusBadge status={chamado.status} motivoPausa={chamado.motivoPausa} />
+                      </div>
+                    )}
 
                     <div className={styles.kanbanCardRodape}>
                       <span>{chamado.solicitanteNome}</span>
