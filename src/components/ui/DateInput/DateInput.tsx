@@ -1,11 +1,14 @@
 "use client";
 
 import type { InputHTMLAttributes } from "react";
+import type { CSSProperties } from "react";
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import {
   CalendarDays,
   ChevronLeft,
@@ -36,6 +39,24 @@ const weekdays = ["D", "S", "T", "Q", "Q", "S", "S"];
 
 /* Altura aproximada do calendário aberto (cabeçalho + 6 semanas + rodapé + espaço até o campo). */
 const ALTURA_CALENDARIO = 420;
+const LARGURA_CALENDARIO = 310;
+const MARGEM_TELA = 8;
+
+/*
+ * O calendário abre num portal (document.body) com position: fixed, como o
+ * Dropdown/MultiSelect -- nunca dentro do campo. Dentro, qualquer ancestral
+ * com overflow: hidden (Card, Modal, tabela com rolagem) cortava o
+ * calendário ao meio. A posição acompanha o campo em scroll/resize.
+ */
+function calcularPosicao(campo: HTMLElement, paraCima: boolean): CSSProperties {
+  const rect = campo.getBoundingClientRect();
+  const largura = Math.min(LARGURA_CALENDARIO, window.innerWidth - MARGEM_TELA * 2);
+  const left = Math.min(Math.max(rect.left, MARGEM_TELA), window.innerWidth - largura - MARGEM_TELA);
+
+  return paraCima
+    ? { left, width: largura, bottom: window.innerHeight - rect.top + 8 }
+    : { left, width: largura, top: rect.bottom + 8 };
+}
 
 function parseDate(value?: string) {
   if (!value) {
@@ -103,6 +124,8 @@ export function DateInput({
   "aria-describedby": ariaDescribedBy,
 }: DateInputProps) {
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const calendarioRef = useRef<HTMLDivElement>(null);
+  const [posicao, setPosicao] = useState<CSSProperties | null>(null);
 
   const controlled = value !== undefined;
 
@@ -138,15 +161,39 @@ export function DateInput({
     );
   });
 
+  useLayoutEffect(() => {
+    if (!open) {
+      return;
+    }
+
+    function atualizarPosicao() {
+      if (wrapperRef.current) {
+        setPosicao(calcularPosicao(wrapperRef.current, abrirParaCima));
+      }
+    }
+
+    const frame = window.requestAnimationFrame(atualizarPosicao);
+    window.addEventListener("resize", atualizarPosicao);
+    window.addEventListener("scroll", atualizarPosicao, true);
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      window.removeEventListener("resize", atualizarPosicao);
+      window.removeEventListener("scroll", atualizarPosicao, true);
+    };
+  }, [open, abrirParaCima]);
+
   useEffect(() => {
     if (!open) {
       return;
     }
 
+    /* O calendário está no portal, fora do wrapper: clique nele não conta como "fora". */
     function handleOutsideClick(event: MouseEvent) {
+      const alvo = event.target as Node;
       if (
-        wrapperRef.current &&
-        !wrapperRef.current.contains(event.target as Node)
+        !wrapperRef.current?.contains(alvo) &&
+        !calendarioRef.current?.contains(alvo)
       ) {
         setOpen(false);
       }
@@ -316,9 +363,11 @@ export function DateInput({
         />
       )}
 
-      {open && (
+      {open && createPortal(
         <div
+          ref={calendarioRef}
           className={`${styles.calendar} ${abrirParaCima ? styles.calendarAcima : ""}`}
+          style={posicao ?? { visibility: "hidden" }}
           role="dialog"
           aria-label="Selecionar data"
         >
@@ -419,7 +468,8 @@ export function DateInput({
               Hoje
             </button>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

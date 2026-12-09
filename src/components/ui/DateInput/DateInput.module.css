@@ -87,13 +87,13 @@
   height: 18px;
 }
 
+/* Fica num portal no body: top/left/bottom/width vêm do componente (ver calcularPosicao). */
 .calendar {
-  position: absolute;
-  top: calc(100% + 8px);
-  left: 0;
-  z-index: 5000;
+  position: fixed;
+  z-index: 12000;
 
   width: 310px;
+  box-sizing: border-box;
   padding: 14px;
 
   border: 1px solid var(--border);
@@ -286,8 +286,6 @@
 
 /* Sem espaço embaixo do campo: abre para cima (decidido ao abrir, em DateInput.tsx). */
 .calendarAcima {
-  top: auto;
-  bottom: calc(100% + 8px);
   animation-name: calendarEnterAcima;
 }
 
@@ -312,12 +310,6 @@
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
-  }
-}
-
-@media (max-width: 420px) {
-  .calendar {
-    width: min(310px, calc(100vw - 48px));
   }
 }
 
