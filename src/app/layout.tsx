@@ -8,6 +8,7 @@ import {
   getUsuarioAutenticado,
 } from "@/lib/auth/autorizacao";
 import { resolverEmpresaDoUsuario } from "@/lib/empresas/empresas";
+import { usuarioTemPaineisBi } from "@/lib/paineis-bi/paineis";
 import { buscarTemaUsuario } from "@/lib/preferencias/preferencias";
 import { COOKIE_TEMA } from "@/lib/tema/aplicar-tema";
 import { montarCssEmpresa, montarCssTemaPadrao } from "@/lib/tema/paleta-empresa";
@@ -62,11 +63,13 @@ export default async function RootLayout({
       ? (temaCookie as TemaPreferencia)
       : "claro";
 
-  const [setores, tema, empresa, temaPadrao] = await Promise.all([
+  const [setores, tema, empresa, temaPadrao, temPaineisBi] = await Promise.all([
     getSetoresComModulosPermitidos(usuario),
     usuario ? buscarTemaUsuario(usuario.id) : Promise.resolve(temaAnonimo),
     usuario ? resolverEmpresaDoUsuario(usuario) : Promise.resolve(null),
     buscarTemaPadrao(),
+    /* O link da Sidebar não pode derrubar o portal se a consulta falhar. */
+    usuario ? usuarioTemPaineisBi(usuario).catch(() => false) : Promise.resolve(false),
   ]);
 
   /*
@@ -106,6 +109,7 @@ export default async function RootLayout({
               ? {
                   nomeExibicao: usuario.nomeExibicao,
                   ehAdministrador: usuario.ehAdministrador,
+                  temPaineisBi,
                 }
               : null
           }

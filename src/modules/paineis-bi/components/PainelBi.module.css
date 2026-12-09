@@ -1,0 +1,689 @@
+/* Painéis BI -- só tokens de tema (globals.css); cores de série vêm de utils/cores.ts. */
+
+/* ---------- Barra de filtros ---------- */
+
+/*
+ * Barra de filtros: flex com largura própria por tipo de campo, nunca grade
+ * de colunas fixas -- campo que some (De/Até no "Tudo em aberto") não pode
+ * empurrar os outros para colunas erradas. As ações (hora dos dados +
+ * Atualizar) ficam sempre na ponta direita, na mesma linha.
+ */
+.filtros {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px 16px;
+}
+
+.filtroPeriodo {
+  flex: 0 0 220px;
+}
+
+.filtroData {
+  flex: 0 0 170px;
+}
+
+.filtroEmpresas {
+  flex: 1 1 260px;
+  max-width: 420px;
+}
+
+/* Seleção extra do painel (ex.: vendas do grupo). */
+.filtroSelecao {
+  flex: 0 0 290px;
+}
+
+.filtrosAcoes {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-left: auto;
+}
+
+.referencia {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.atualizadoEm {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.chipsTitulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 8px 5px 12px;
+  border: 1px solid var(--primary-soft-border);
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.chip:hover {
+  background: var(--primary-soft-strong);
+}
+
+.chip:focus-visible {
+  outline: 2px solid var(--primary-ring);
+  outline-offset: 2px;
+}
+
+.chipRotulo {
+  color: var(--text-soft);
+}
+
+.chipValor {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 260px;
+  font-weight: 600;
+}
+
+.limparChips {
+  border: none;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px;
+}
+
+.limparChips:hover {
+  text-decoration: underline;
+}
+
+/* ---------- Grade de widgets ---------- */
+
+.grade {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.largInteira {
+  grid-column: span 12;
+}
+
+.largMetade {
+  grid-column: span 6;
+}
+
+.largTerco {
+  grid-column: span 4;
+}
+
+/* ---------- Cartão de widget ---------- */
+
+.widget {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg-surface);
+}
+
+.widgetTopo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.widgetTitulo {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.widgetDescricao {
+  margin: 2px 0 0;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+}
+
+.widgetAviso {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--warning-text);
+}
+
+.widgetCorpo {
+  position: relative;
+  min-width: 0;
+}
+
+/* Dado anterior continua visível (esmaecido) enquanto o novo carrega. */
+.widgetCarregando {
+  opacity: 0.45;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.widgetRodape {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.grafico {
+  width: 100%;
+  height: 300px;
+}
+
+.graficoAlto {
+  height: 360px;
+}
+
+/* O recharts deixa o gráfico focável: contorno só para quem navega por teclado, no anel do portal. */
+.grafico :global(.recharts-surface:focus),
+.grafico :global(.recharts-wrapper:focus) {
+  outline: none;
+}
+
+.grafico :global(.recharts-surface:focus-visible) {
+  outline: 2px solid var(--primary-ring);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.semDados {
+  display: grid;
+  place-items: center;
+  min-height: 160px;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.erroWidget {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+/* ---------- Indicadores ---------- */
+
+/*
+ * Indicadores: todos numa linha (até 6) na tela larga; na média, metade por
+ * linha (6 -> 3+3, 4 -> 2+2), nunca um card sozinho sobrando; no celular, 2.
+ * --colunas vem do componente (quantidade de indicadores).
+ */
+.indicadores {
+  display: grid;
+  grid-template-columns: repeat(var(--colunas, 4), minmax(0, 1fr));
+  gap: 14px;
+}
+
+/* Cards da mesma linha com a mesma altura (com ou sem subtítulo). */
+.indicador {
+  display: flex;
+  min-width: 0;
+}
+
+.indicador > * {
+  flex: 1;
+}
+
+@media (max-width: 1360px) {
+  .indicadores {
+    grid-template-columns: repeat(var(--colunas-meio, 2), minmax(0, 1fr));
+  }
+}
+
+/* Tablet: 3 por linha (6 -> 3+3, 5 -> 3+2). */
+@media (max-width: 1100px) {
+  .indicadores {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+.indicadorErro {
+  font-size: 0.85rem;
+  color: var(--danger-text);
+}
+
+/* ---------- Tabelas (ranking e "ver como tabela") ---------- */
+
+/* Busca/abas, tabela e "Mostrar mais" sempre com respiro entre si. */
+.tabelaBloco {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.tabelaFerramentas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.busca {
+  flex: 1 1 220px;
+  max-width: 320px;
+}
+
+.tabelaRolagem {
+  overflow-x: auto;
+  max-height: 520px;
+  overflow-y: auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+}
+
+.linhaClicavel {
+  cursor: pointer;
+}
+
+.linhaClicavel:hover td {
+  background: var(--bg-hover-brand);
+}
+
+.linhaSelecionada td {
+  background: var(--primary-soft);
+}
+
+.celulaNome {
+  max-width: 340px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Ranking em meia largura: nome mais estreito para Part. e Classe caberem sem rolagem. */
+.tabelaCompacta .celulaNome {
+  max-width: 200px;
+}
+
+.posicao {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.numero {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.barraParticipacao {
+  position: relative;
+  display: block;
+  width: 72px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-surface-muted);
+  overflow: hidden;
+}
+
+.barraParticipacaoValor {
+  position: absolute;
+  inset: 0 auto 0 0;
+  border-radius: 3px;
+  background: var(--primary);
+}
+
+/* Rodapé da gaveta de documentos: contagem/totais à esquerda, exportar à direita. */
+.detalheRodape {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  font-size: 0.85rem;
+  color: var(--text-soft);
+}
+
+/* Nome de cadastro na lista de documentos: curto, o completo fica no title. */
+.celulaDetalhe {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Coluna do botão "ver documentos" no ranking. */
+.celulaAcao {
+  width: 44px;
+  text-align: center;
+}
+
+.mostrarMais {
+  display: flex;
+  justify-content: center;
+}
+
+/* ---------- Vitrine ---------- */
+
+.vitrineFerramentas {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.vitrineBusca {
+  position: relative;
+  flex: 0 1 360px;
+}
+
+/* Lupa dentro do campo (o Input não tem ícone próprio). */
+.vitrineBusca input {
+  padding-left: 36px;
+}
+
+.vitrineBuscaIcone {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  color: var(--text-muted);
+  pointer-events: none;
+  z-index: 1;
+}
+
+.vitrineNota {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.recentes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.recentesTitulo {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 4px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.recenteLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg-surface);
+  color: var(--text);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.recenteLink svg {
+  color: var(--primary);
+}
+
+.recenteLink:hover {
+  border-color: var(--primary-soft-border);
+  background: var(--primary-soft);
+}
+
+.recenteLink:focus-visible {
+  outline: 2px solid var(--primary-ring);
+  outline-offset: 2px;
+}
+
+.area {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.areaCabecalho {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.areaIcone {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--bg-surface-muted);
+  color: var(--text-soft);
+}
+
+.areaTitulo {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.areaContagem {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+}
+
+.cartoes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 16px;
+}
+
+/* Card: título, descrição (2 linhas), número principal e "Abrir painel" sempre no pé. */
+.cartao {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 236px;
+  padding: 18px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--bg-surface);
+  color: inherit;
+  text-decoration: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+}
+
+.cartao:hover {
+  border-color: var(--primary-soft-border);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
+}
+
+.cartao:focus-visible {
+  outline: 2px solid var(--primary-ring);
+  outline-offset: 2px;
+}
+
+.cartaoTopo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.cartaoIcone {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+
+.cartaoTitulo {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.cartaoDescricao {
+  display: -webkit-box;
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--text-soft);
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.cartaoDestaque {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--bg-surface-soft);
+}
+
+.cartaoDestaqueRotulo {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.cartaoDestaqueValor {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.cartaoDestaqueErro {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.cartaoDestaqueDetalhe {
+  min-height: 1.1em;
+  font-size: 0.78rem;
+  color: var(--text-soft);
+}
+
+.cartaoAbrir {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: auto;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--primary);
+}
+
+.cartao:hover .cartaoAbrir svg {
+  transform: translateX(3px);
+}
+
+.cartaoAbrir svg {
+  transition: transform 0.15s ease;
+}
+
+/* ---------- Celular ---------- */
+
+@media (max-width: 1100px) {
+  .largMetade,
+  .largTerco {
+    grid-column: span 12;
+  }
+}
+
+@media (max-width: 640px) {
+  .filtroPeriodo,
+  .filtroData,
+  .filtroEmpresas,
+  .filtroSelecao {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .filtrosAcoes {
+    flex: 1 1 100%;
+    justify-content: space-between;
+    margin-left: 0;
+  }
+
+  .grade {
+    gap: 14px;
+  }
+
+  .widget {
+    padding: 14px;
+  }
+
+  /* Indicadores em duas colunas: um por linha deixava a tela inteira só de cards. */
+  .indicadores {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .grafico {
+    height: 260px;
+  }
+
+  .graficoAlto {
+    height: 300px;
+  }
+
+  .chipValor {
+    max-width: 180px;
+  }
+
+  .celulaNome {
+    max-width: 180px;
+  }
+}

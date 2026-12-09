@@ -78,6 +78,12 @@ export interface ContextoIntegracao {
   moduloChave?: string | null;
   origem?: OrigemChamadaExterna;
   usuarioId?: string | null;
+  /*
+   * Dado sensível (faturamento, contas a pagar/receber dos Painéis BI): a
+   * resposta de SUCESSO não é gravada no log -- só URL, status e tempo. A de
+   * erro continua gravada, que é o que serve para investigar.
+   */
+  respostaSomenteEmFalha?: boolean;
 }
 
 function cortar(texto: string | null | undefined): string | null {
@@ -167,10 +173,14 @@ export async function fetchMonitorado(
 
     /* Clona para ler sem gastar o corpo de quem chamou. */
     let corpoResposta: string | null = null;
-    try {
-      corpoResposta = cortar(await resposta.clone().text());
-    } catch {
-      corpoResposta = "[não foi possível ler o corpo da resposta]";
+    if (resposta.ok && contexto.respostaSomenteEmFalha) {
+      corpoResposta = "[resposta não gravada: dado sensível]";
+    } else {
+      try {
+        corpoResposta = cortar(await resposta.clone().text());
+      } catch {
+        corpoResposta = "[não foi possível ler o corpo da resposta]";
+      }
     }
 
     await registrar({

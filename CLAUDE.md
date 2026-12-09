@@ -159,6 +159,17 @@ direto via `setAttribute` fora dali.
   (ou 20) envolvendo os filhos — o `.content` do Card não tem gap
   próprio, então uma tabela seguida de paginação, ou um filtro seguido
   de um checkbox, ficam grudados sem isso.
+- **Tudo que "abre por cima" (calendário, lista de opções, menu, popover)
+  vai num portal (`createPortal(..., document.body)`) com `position: fixed`
+  calculada pelo `getBoundingClientRect()` do campo e recalculada em
+  `scroll` (capture) e `resize`** — nunca `position: absolute` dentro do
+  próprio componente. `Card`, `Modal`, `Drawer` e tabelas com rolagem têm
+  `overflow: hidden/auto` e cortam o que vaza (foi o caso do calendário do
+  `DateInput`, cortado ao meio dentro de Card). Referência: `Dropdown`,
+  `MultiSelect`, `DateInput`. O "clique fora" precisa checar o campo E o
+  elemento do portal (que não é filho do campo no DOM). z-index 12000
+  (acima de Modal 11600 e Drawer 11500). Não "conserte" com
+  `Card allowOverflow` — isso só move o corte para o próximo ancestral.
 - Ações destrutivas ou de impacto (excluir, revogar, importar em massa,
   marcar como público sem exigir login) sempre passam por
   `ConfirmDialog` antes de executar — nunca disparo direto no clique.
@@ -226,6 +237,18 @@ direto via `setAttribute` fora dali.
   setor "TI" (por isso aparecem como cards lá — Chamados quis
   aparecer no catálogo além do link fixo na Sidebar); já `wiki` é uma
   linha solta, sem setor, que existe só para a contagem de acesso.
+
+## Painéis BI (`/paineis`)
+
+Antes de criar ou mexer em qualquer painel de BI, leia
+`docs/paineis-bi/padrao.md`. Painel novo é só uma **definição** em
+`src/lib/paineis-bi/definicoes.ts`: tela, filtros, cliques, exportação
+e layout são componentes comuns. Nada de CSS ou componente por painel; se
+faltar algo, melhore o componente comum. As regras de layout (indicadores
+primeiro e no máximo 6, linhas da grade somando 12, tipos de gráfico,
+rótulos que não quebram) e o checklist de liberação estão no documento. O
+antigo `/bi` (Dashboard da Engenharia, PostgreSQL) é outro módulo; não
+mexa nele.
 
 ## Verificação — sempre, antes de considerar algo pronto
 

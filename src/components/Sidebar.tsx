@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
+  ChartPie,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -25,6 +26,8 @@ import styles from "./Sidebar.module.css";
 export interface UsuarioLogado {
   nomeExibicao: string;
   ehAdministrador: boolean;
+  /* Painéis BI: o link só aparece para quem tem algum painel liberado (admin sempre). */
+  temPaineisBi: boolean;
 }
 
 type SidebarProps = {
@@ -305,6 +308,23 @@ export default function Sidebar({
               </span>
 
               {open && <span className={styles.menuText}>Wiki</span>}
+            </AppLink>
+          )}
+
+          {usuario?.temPaineisBi && (
+            <AppLink
+              href="/paineis"
+              className={`${styles.menuItem} ${
+                pathname === "/paineis" || pathname?.startsWith("/paineis/") ? styles.active : ""
+              }`}
+              title="Painéis BI"
+              aria-label="Painéis BI"
+            >
+              <span className={styles.menuIcon}>
+                <ChartPie size={18} />
+              </span>
+
+              {open && <span className={styles.menuText}>Painéis BI</span>}
             </AppLink>
           )}
 

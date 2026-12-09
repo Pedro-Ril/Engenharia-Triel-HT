@@ -6,6 +6,7 @@ import {
   BookOpen,
   Boxes,
   Building2,
+  ChartPie,
   Download,
   Factory,
   FileSliders,
@@ -80,6 +81,7 @@ import { ConfiguracoesPainel } from "./ConfiguracoesPainel";
 import { DownloadsPainel } from "./DownloadsPainel";
 import { EmpresasPainel } from "./EmpresasPainel";
 import { MonitoramentoPainel } from "./MonitoramentoPainel";
+import { PaineisBiPainel } from "./PaineisBiPainel";
 import { PermissoesPainel } from "./PermissoesPainel";
 import { SemaforoConfigPainel } from "./SemaforoConfigPainel";
 import { SetoresModulosPainel } from "./SetoresModulosPainel";
@@ -151,6 +153,11 @@ const GRUPOS_NAVEGACAO: GrupoNavegacaoAdmin[] = [
         valor: "chamados",
         label: "Chamados",
         icon: <Headset size={16} />,
+      },
+      {
+        valor: "paineis-bi",
+        label: "Painéis BI",
+        icon: <ChartPie size={16} />,
       },
       {
         valor: "monitoramento",
@@ -528,6 +535,10 @@ export function AdminPermissoesPage() {
 
           {secao === "chamados" && (
             <AtendentesChamadosPainel onFeedback={mostrarFeedback} />
+          )}
+
+          {secao === "paineis-bi" && (
+            <PaineisBiPainel usuarios={usuarios} onFeedback={mostrarFeedback} />
           )}
 
           {secao.startsWith(PREFIXO_ROTA_AVULSA) && (

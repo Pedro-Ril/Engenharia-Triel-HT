@@ -19,6 +19,7 @@ export type ServicoExterno =
   | "erp_pedido_compra"
   | "erp_ordem_producao"
   | "erp_bens"
+  | "erp_bi"
   | "semaforo";
 export type OrigemChamadaExterna = "health_check" | "uso_real";
 
