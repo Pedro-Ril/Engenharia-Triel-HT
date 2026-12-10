@@ -80,17 +80,60 @@ export const FILTROS_CRUZADOS_DATASET: Record<DatasetErp, Record<string, string>
     fornecedor: "cod_for",
     portador: "cod_por",
   },
+  ordens: {
+    mes: "periodo",
+    empresa: "cod_emp",
+    situacao: "situacao",
+    nivel: "nivel",
+    item: "cod_item",
+    cliente: "cod_cli",
+  },
+  producao: {
+    mes: "periodo",
+    empresa: "cod_emp",
+    nivel: "nivel",
+    item: "cod_item",
+    cliente: "cod_cli",
+    centro: "centro",
+    tipo_apontamento: "tipo_apontamento",
+  },
+  carga: {
+    mes_emissao: "periodo",
+    empresa: "cod_emp",
+    situacao: "situacao",
+    nivel: "nivel",
+    item: "cod_item",
+    cliente: "cod_cli",
+    centro: "centro",
+  },
 };
 
 /*
- * Quando o código que a dimensão devolve não é o valor que o filtro aceita:
- * a situação da carteira vem "LIB"/"BLQ" (código do ERP), mas o filtro é
- * situacao=liberado|bloqueado. Código fora do mapa não filtra.
+ * Quando o código que a dimensão devolve não é o valor que o filtro aceita,
+ * por "dataset.dimensao" (a mesma dimensão muda de código entre datasets:
+ * a situação da carteira vem "LIB"/"BLQ" e o filtro é liberado|bloqueado;
+ * a situação das OPs já vem no código do filtro). Com mapa, código fora
+ * dele não filtra; sem mapa, o código vai como veio.
  */
+const SITUACAO_PEDIDO = { LIB: "liberado", BLQ: "bloqueado" };
+/* Clique em "Empresas do grupo" = só vendas intragrupo; em "Clientes externos" = sem elas. */
+const INTERCOMPANY = { GRUPO: "apenas", EXTERNO: "excluir" };
 export const VALORES_FILTRO_CRUZADO: Record<string, Record<string, string>> = {
-  situacao: { LIB: "liberado", BLQ: "bloqueado" },
-  /* Clique em "Empresas do grupo" = só vendas intragrupo; em "Clientes externos" = sem elas. */
-  intercompany: { GRUPO: "apenas", EXTERNO: "excluir" },
+  "carteira.situacao": SITUACAO_PEDIDO,
+  "pedidos.situacao": SITUACAO_PEDIDO,
+  "faturamento.intercompany": INTERCOMPANY,
+  "faturamento-liquido.intercompany": INTERCOMPANY,
+  "devolucoes.intercompany": INTERCOMPANY,
+  "producao.tipo_apontamento": { TP: "tp", IH: "ih" },
+};
+
+/* Datasets de produção: aceitam o filtro "Nível" (produto final, componente, tudo). */
+export const DATASETS_COM_NIVEL = new Set<DatasetErp>(["ordens", "producao", "carga"]);
+
+export const ROTULOS_NIVEL: Record<string, string> = {
+  topo: "Só produto final",
+  componente: "Só componentes",
+  todos: "Produto final e componentes",
 };
 
 /*
@@ -105,8 +148,11 @@ export const DATASETS_COM_DETALHE = new Set<DatasetErp>([
   "carteira",
   "contas-receber",
   "contas-pagar",
+  "ordens",
+  "producao",
+  "carga",
 ]);
-export const DIMENSOES_DETALHE = new Set(["cliente", "fornecedor", "item", "representante"]);
+export const DIMENSOES_DETALHE = new Set(["cliente", "fornecedor", "item", "representante", "centro"]);
 
 /* Métrica calculada dos gráficos comparativos (fonte A - fonte B), desenhada como linha. */
 export const CHAVE_SALDO_COMPARATIVO = "saldo";
@@ -121,7 +167,7 @@ export const ROTULOS_INTERCOMPANY: Record<string, string> = {
 };
 
 /* Dimensões de tempo: vêm como "2026-03" (mês) ou "2026" (ano). */
-export const DIMENSOES_TEMPO = new Set(["ano", "mes", "dia", "mes_entrega", "mes_vencimento"]);
+export const DIMENSOES_TEMPO = new Set(["ano", "mes", "dia", "mes_entrega", "mes_vencimento", "mes_emissao"]);
 
 export const ROTULOS_DIMENSAO: Record<string, string> = {
   ano: "Ano",
@@ -144,6 +190,15 @@ export const ROTULOS_DIMENSAO: Record<string, string> = {
   tipo_documento: "Tipo de documento",
   natureza: "Natureza",
   intercompany: "Tipo de cliente",
+  tipo: "Tipo de OP",
+  faixa_idade: "Idade da OP",
+  nivel: "Nível",
+  centro: "Centro de trabalho",
+  maquina: "Máquina",
+  operacao: "Operação",
+  operador: "Operador",
+  tipo_apontamento: "Tipo de apontamento",
+  mes_emissao: "Mês de emissão",
 };
 
 /*
@@ -1121,6 +1176,485 @@ const fluxoCaixa: PainelDefinicao = {
   ],
 };
 
+/* ======================== Produção ======================== */
+
+/*
+ * Regras validadas com o Pedro em 09/12/2026 (detalhes na API do ERP):
+ *  - peça = apontamento da ÚLTIMA operação do roteiro (igual ao Agile);
+ *  - nível: produto final (OP de topo) x componente -- na Triel 82% das peças
+ *    são componentes; "Peças produzidas" abre em produto final;
+ *  - atraso por prazo só na Usitec (Triel/Versátil têm previsão = emissão):
+ *    nas outras vale a IDADE da OP aberta;
+ *  - situação: não iniciada, em produção, aguardando encerramento (roteiro
+ *    todo concluído, OP não encerrada), sem roteiro, encerrada;
+ *  - horas: padrão (quantidade x tempo do roteiro) e reais só no IH da
+ *    Usitec. Sem eficiência até o roteiro da Usitec ser revisado.
+ */
+const abertas = { situacao: "abertas" };
+
+const ordensProducao: PainelDefinicao = {
+  chave: "producao-ordens",
+  titulo: "Ordens de produção",
+  descricao: "OPs emitidas, produzido x planejado e a carteira em aberto: situação, idade das OPs e itens.",
+  area: "Produção",
+  icone: "ClipboardCheck",
+  periodo: {
+    obrigatorio: true,
+    padrao: "ultimos_12_meses",
+    referencia: "data de emissão da OP (a aba Em aberto mostra todas as OPs abertas, de qualquer data)",
+  },
+  filtros: { nivel: "todos" },
+  secoes: [
+    { id: "abertas", titulo: "Em aberto" },
+    { id: "emitidas", titulo: "Emitidas no período" },
+  ],
+  destaque: { widget: "indicadores-abertas", indicador: "abertas" },
+  widgets: [
+    {
+      id: "indicadores-abertas",
+      secao: "abertas",
+      tipo: "indicadores",
+      titulo: "OPs em aberto",
+      dataset: "ordens",
+      largura: "inteira",
+      periodo: "nenhum",
+      parametros: abertas,
+      itens: [
+        { id: "abertas", rotulo: "OPs em aberto", metrica: "ordens", formato: "numero" },
+        { id: "nao-iniciadas", rotulo: "Não iniciadas", metrica: "ordens", formato: "numero", parametros: { situacao: "nao_iniciada" } },
+        { id: "em-producao", rotulo: "Em produção", metrica: "ordens", formato: "numero", parametros: { situacao: "em_producao" } },
+        {
+          id: "aguardando",
+          rotulo: "Aguardando encerramento",
+          metrica: "ordens",
+          formato: "numero",
+          parametros: { situacao: "aguardando_encerramento" },
+          variante: "warning",
+          dica: "roteiro concluído, OP não encerrada",
+        },
+        { id: "idade", rotulo: "Idade média", metrica: "idadeMedia", formato: "dias", dica: "desde a emissão" },
+        {
+          id: "atrasadas",
+          rotulo: "Atrasadas",
+          metrica: "atrasadas",
+          formato: "numero",
+          variante: "danger",
+          dica: "só Usitec (única com previsão)",
+        },
+      ],
+    },
+    {
+      id: "idade-abertas",
+      secao: "abertas",
+      tipo: "colunas",
+      titulo: "Idade das OPs em aberto",
+      descricao: "Há quantos dias cada OP aberta foi emitida, por situação.",
+      dataset: "ordens",
+      largura: "inteira",
+      periodo: "nenhum",
+      parametros: abertas,
+      agrupar: "faixa_idade",
+      serie: "situacao",
+      metricas: [{ chave: "ordens", rotulo: "OPs", formato: "numero" }],
+      limite: 100,
+    },
+    {
+      id: "situacao-abertas",
+      secao: "abertas",
+      tipo: "pizza",
+      titulo: "Por situação",
+      descricao: "Clique numa fatia para filtrar.",
+      dataset: "ordens",
+      largura: "terco",
+      periodo: "nenhum",
+      parametros: abertas,
+      agrupar: "situacao",
+      metricas: [{ chave: "ordens", rotulo: "OPs", formato: "numero" }],
+    },
+    {
+      id: "empresa-abertas",
+      secao: "abertas",
+      tipo: "pizza",
+      titulo: "Por empresa",
+      dataset: "ordens",
+      largura: "terco",
+      periodo: "nenhum",
+      parametros: abertas,
+      agrupar: "empresa",
+      metricas: [{ chave: "ordens", rotulo: "OPs", formato: "numero" }],
+    },
+    {
+      id: "nivel-abertas",
+      secao: "abertas",
+      tipo: "pizza",
+      titulo: "Produto final x componentes",
+      dataset: "ordens",
+      largura: "terco",
+      periodo: "nenhum",
+      parametros: abertas,
+      agrupar: "nivel",
+      metricas: [{ chave: "ordens", rotulo: "OPs", formato: "numero" }],
+    },
+    {
+      id: "itens-abertas",
+      secao: "abertas",
+      tipo: "ranking",
+      titulo: "Itens com mais OPs em aberto",
+      descricao: "Ícone da linha: lista das OPs do item.",
+      dataset: "ordens",
+      largura: "inteira",
+      periodo: "nenhum",
+      parametros: abertas,
+      agrupar: "item",
+      metricas: [
+        { chave: "ordens", rotulo: "OPs", formato: "numero" },
+        { chave: "qtdePlanejada", rotulo: "Qtd. planejada", formato: "numero" },
+        { chave: "qtdeProduzida", rotulo: "Já produzido", formato: "numero" },
+        { chave: "idadeMedia", rotulo: "Idade média", formato: "dias" },
+      ],
+      limite: 200,
+      curvaAbc: true,
+    },
+    {
+      id: "clientes-abertas",
+      secao: "abertas",
+      tipo: "ranking",
+      titulo: "Clientes com OPs em aberto (Usitec)",
+      descricao: "Só a Usitec vincula OP a pedido/cliente.",
+      dataset: "ordens",
+      largura: "inteira",
+      periodo: "nenhum",
+      parametros: { ...abertas, cod_emp: "30" },
+      agrupar: "cliente",
+      metricas: [
+        { chave: "ordens", rotulo: "OPs", formato: "numero" },
+        { chave: "atrasadas", rotulo: "Atrasadas", formato: "numero" },
+        { chave: "idadeMedia", rotulo: "Idade média", formato: "dias" },
+      ],
+      limite: 200,
+      curvaAbc: true,
+    },
+    {
+      id: "indicadores-emitidas",
+      secao: "emitidas",
+      tipo: "indicadores",
+      titulo: "Emitidas no período",
+      dataset: "ordens",
+      largura: "inteira",
+      itens: [
+        { id: "ordens", rotulo: "OPs emitidas", metrica: "ordens", formato: "numero", comparar: true },
+        { id: "planejada", rotulo: "Qtd. planejada", metrica: "qtdePlanejada", formato: "numero", comparar: true },
+        { id: "produzida", rotulo: "Qtd. produzida", metrica: "qtdeProduzida", formato: "numero", comparar: true },
+        { id: "concluido", rotulo: "% concluído", metrica: "percentualConcluido", formato: "percentual", dica: "produzido / planejado" },
+        { id: "ainda-abertas", rotulo: "Ainda em aberto", metrica: "abertas", formato: "numero", dica: "das emitidas no período" },
+      ],
+    },
+    {
+      id: "emitidas-mes",
+      secao: "emitidas",
+      tipo: "colunas",
+      titulo: "OPs emitidas por mês",
+      descricao: "Por empresa. Clique num mês para filtrar o painel.",
+      dataset: "ordens",
+      largura: "inteira",
+      agrupar: "mes",
+      serie: "empresa",
+      metricas: [{ chave: "ordens", rotulo: "OPs", formato: "numero" }],
+      limite: 1000,
+    },
+    {
+      id: "planejado-produzido",
+      secao: "emitidas",
+      tipo: "colunas",
+      titulo: "Planejado x produzido por mês",
+      dataset: "ordens",
+      largura: "inteira",
+      agrupar: "mes",
+      metricas: [
+        { chave: "qtdePlanejada", rotulo: "Planejado", formato: "numero" },
+        { chave: "qtdeProduzida", rotulo: "Produzido", formato: "numero" },
+      ],
+      limite: 1000,
+    },
+    {
+      id: "situacao-emitidas",
+      secao: "emitidas",
+      tipo: "pizza",
+      titulo: "Situação das emitidas",
+      dataset: "ordens",
+      largura: "metade",
+      agrupar: "situacao",
+      metricas: [{ chave: "ordens", rotulo: "OPs", formato: "numero" }],
+    },
+    {
+      id: "tipo-emitidas",
+      secao: "emitidas",
+      tipo: "barras",
+      titulo: "Por tipo de OP",
+      descricao: "OFA (MRP) e OFM (manual) viram OFE ao encerrar.",
+      dataset: "ordens",
+      largura: "metade",
+      agrupar: "tipo",
+      metricas: [{ chave: "ordens", rotulo: "OPs", formato: "numero" }],
+      ordenarPorValor: true,
+    },
+    {
+      id: "itens-emitidas",
+      secao: "emitidas",
+      tipo: "ranking",
+      titulo: "Itens com mais OPs emitidas",
+      dataset: "ordens",
+      largura: "inteira",
+      agrupar: "item",
+      /* 1ª métrica = a do ranking do ERP (OPs): milhares de itens, não dá para trazer todos e reordenar. */
+      metricas: [
+        { chave: "ordens", rotulo: "OPs", formato: "numero" },
+        { chave: "qtdePlanejada", rotulo: "Qtd. planejada", formato: "numero" },
+        { chave: "qtdeProduzida", rotulo: "Qtd. produzida", formato: "numero" },
+      ],
+      limite: 200,
+      curvaAbc: true,
+    },
+  ],
+};
+
+const pecasProduzidas: PainelDefinicao = {
+  chave: "producao-pecas",
+  titulo: "Peças produzidas",
+  descricao: "Produção pelos apontamentos: peças por mês, item, centro de trabalho, máquina e operador.",
+  area: "Produção",
+  icone: "Factory",
+  periodo: {
+    obrigatorio: true,
+    padrao: "ultimos_12_meses",
+    referencia: "data do apontamento (peça = apontamento da última operação do roteiro)",
+  },
+  filtros: { nivel: "topo" },
+  destaque: { widget: "indicadores", indicador: "pecas" },
+  widgets: [
+    {
+      id: "indicadores",
+      tipo: "indicadores",
+      titulo: "Indicadores",
+      dataset: "producao",
+      largura: "inteira",
+      itens: [
+        { id: "pecas", rotulo: "Peças produzidas", metrica: "pecas", formato: "numero", comparar: true },
+        { id: "ordens", rotulo: "OPs produzidas", metrica: "ordensProduzidas", formato: "numero", comparar: true },
+        { id: "apontamentos", rotulo: "Apontamentos", metrica: "apontamentos", formato: "numero" },
+        { id: "horas-padrao", rotulo: "Horas padrão", metrica: "horasPadrao", formato: "horas", dica: "qtd x tempo do roteiro" },
+        { id: "horas-reais", rotulo: "Horas reais", metrica: "horasReais", formato: "horas", dica: "só Usitec (início/fim)" },
+      ],
+    },
+    {
+      id: "pecas-mes",
+      tipo: "colunas",
+      titulo: "Peças produzidas por mês",
+      descricao: "Por empresa. Clique num mês para filtrar o painel.",
+      dataset: "producao",
+      largura: "inteira",
+      agrupar: "mes",
+      serie: "empresa",
+      metricas: [{ chave: "pecas", rotulo: "Peças", formato: "numero" }],
+      limite: 1000,
+    },
+    {
+      id: "horas-centro",
+      tipo: "barras",
+      titulo: "Horas por centro de trabalho",
+      descricao: "Horas padrão apontadas em todas as operações.",
+      dataset: "producao",
+      largura: "metade",
+      agrupar: "centro",
+      metricas: [{ chave: "horasPadrao", rotulo: "Horas padrão", formato: "horas" }],
+      limite: 500,
+      ordenarPor: "horasPadrao",
+      exibir: 12,
+    },
+    {
+      id: "quantidade-maquina",
+      tipo: "barras",
+      titulo: "Quantidade apontada por máquina",
+      descricao: "Todas as operações. Na Triel a máquina só vem nos apontamentos pelo portal.",
+      dataset: "producao",
+      largura: "metade",
+      agrupar: "maquina",
+      metricas: [{ chave: "quantidadeApontada", rotulo: "Quantidade", formato: "numero" }],
+      limite: 500,
+      ordenarPor: "quantidadeApontada",
+      exibir: 12,
+    },
+    {
+      id: "itens",
+      tipo: "ranking",
+      titulo: "Itens mais produzidos",
+      descricao: "Ícone da linha: os apontamentos do item.",
+      dataset: "producao",
+      largura: "metade",
+      agrupar: "item",
+      metricas: [
+        { chave: "pecas", rotulo: "Peças", formato: "numero" },
+        { chave: "ordensProduzidas", rotulo: "OPs", formato: "numero" },
+      ],
+      limite: 200,
+      curvaAbc: true,
+    },
+    {
+      id: "operadores",
+      tipo: "ranking",
+      titulo: "Operadores",
+      descricao: "Quantidade apontada em todas as operações.",
+      dataset: "producao",
+      largura: "metade",
+      agrupar: "operador",
+      metricas: [
+        { chave: "quantidadeApontada", rotulo: "Quantidade", formato: "numero" },
+        { chave: "apontamentos", rotulo: "Apontamentos", formato: "numero" },
+        { chave: "horasPadrao", rotulo: "Horas padrão", formato: "horas" },
+      ],
+      /* Operador de operação intermediária tem 0 peça: ordem e ABC pela quantidade apontada. */
+      limite: 1000,
+      ordenarPor: "quantidadeApontada",
+      curvaAbc: true,
+    },
+    {
+      id: "horas-reais-centro",
+      tipo: "barras",
+      titulo: "Horas reais por centro (Usitec)",
+      descricao: "Só os apontamentos com hora de início e fim (IH). Eficiência fica para depois da revisão do roteiro.",
+      dataset: "producao",
+      largura: "inteira",
+      agrupar: "centro",
+      parametros: { tipo_apontamento: "ih" },
+      metricas: [{ chave: "horasReais", rotulo: "Horas reais", formato: "horas" }],
+      limite: 500,
+      ordenarPor: "horasReais",
+      exibir: 12,
+    },
+  ],
+};
+
+const cargaProducao: PainelDefinicao = {
+  chave: "producao-carga",
+  titulo: "Carga de produção",
+  descricao: "O que falta produzir: horas e peças pendentes por centro de trabalho, idade das OPs e itens.",
+  area: "Produção",
+  icone: "Gauge",
+  periodo: {
+    obrigatorio: false,
+    padrao: "todos",
+    referencia: "data de emissão da OP",
+  },
+  filtros: { nivel: "todos" },
+  destaque: { widget: "indicadores", indicador: "horas" },
+  widgets: [
+    {
+      id: "indicadores",
+      tipo: "indicadores",
+      titulo: "Pendente",
+      dataset: "carga",
+      largura: "inteira",
+      itens: [
+        { id: "horas", rotulo: "Horas pendentes", metrica: "horasPendentes", formato: "horas", dica: "tempo padrão, sem preparação" },
+        { id: "preparacao", rotulo: "Horas de preparação", metrica: "horasPreparacao", formato: "horas" },
+        { id: "operacoes", rotulo: "Operações pendentes", metrica: "operacoes", formato: "numero" },
+        { id: "ordens", rotulo: "OPs com pendência", metrica: "ordens", formato: "numero" },
+        { id: "pecas", rotulo: "Peças pendentes", metrica: "qtdePendente", formato: "numero" },
+        { id: "idade", rotulo: "Idade média", metrica: "idadeMedia", formato: "dias", dica: "das OPs, desde a emissão" },
+      ],
+    },
+    {
+      id: "horas-centro",
+      tipo: "barras",
+      titulo: "Horas pendentes por centro de trabalho",
+      descricao: "Onde está o gargalo. Clique num centro para filtrar o painel.",
+      dataset: "carga",
+      largura: "inteira",
+      agrupar: "centro",
+      metricas: [{ chave: "horasPendentes", rotulo: "Horas pendentes", formato: "horas" }],
+      limite: 15,
+      ordenarPorValor: true,
+    },
+    {
+      id: "horas-idade",
+      tipo: "colunas",
+      titulo: "Horas pendentes pela idade da OP",
+      dataset: "carga",
+      largura: "metade",
+      agrupar: "faixa_idade",
+      serie: "situacao",
+      metricas: [{ chave: "horasPendentes", rotulo: "Horas pendentes", formato: "horas" }],
+      limite: 100,
+    },
+    {
+      id: "horas-empresa",
+      tipo: "pizza",
+      titulo: "Por empresa",
+      dataset: "carga",
+      largura: "metade",
+      agrupar: "empresa",
+      metricas: [{ chave: "horasPendentes", rotulo: "Horas pendentes", formato: "horas" }],
+    },
+    {
+      id: "horas-mes-emissao",
+      tipo: "colunas",
+      titulo: "Horas pendentes por mês de emissão da OP",
+      descricao: "Quanto do pendente é de OPs antigas.",
+      dataset: "carga",
+      largura: "inteira",
+      agrupar: "mes_emissao",
+      metricas: [{ chave: "horasPendentes", rotulo: "Horas pendentes", formato: "horas" }],
+      limite: 1000,
+    },
+    {
+      id: "centros",
+      tipo: "ranking",
+      titulo: "Centros de trabalho",
+      descricao: "Ícone da linha: as operações pendentes do centro.",
+      dataset: "carga",
+      largura: "inteira",
+      agrupar: "centro",
+      metricas: [
+        { chave: "horasPendentes", rotulo: "Horas pendentes", formato: "horas" },
+        { chave: "operacoes", rotulo: "Operações", formato: "numero" },
+        { chave: "ordens", rotulo: "OPs", formato: "numero" },
+        { chave: "qtdePendente", rotulo: "Peças pendentes", formato: "numero" },
+        { chave: "idadeMedia", rotulo: "Idade média", formato: "dias" },
+      ],
+      limite: 200,
+      curvaAbc: true,
+    },
+    {
+      id: "itens",
+      tipo: "ranking",
+      titulo: "Itens com mais carga",
+      dataset: "carga",
+      largura: "metade",
+      agrupar: "item",
+      metricas: [
+        { chave: "horasPendentes", rotulo: "Horas pendentes", formato: "horas" },
+        { chave: "qtdePendente", rotulo: "Peças", formato: "numero" },
+      ],
+      limite: 200,
+      curvaAbc: true,
+    },
+    {
+      id: "operacoes",
+      tipo: "ranking",
+      titulo: "Operações",
+      dataset: "carga",
+      largura: "metade",
+      agrupar: "operacao",
+      metricas: [
+        { chave: "horasPendentes", rotulo: "Horas pendentes", formato: "horas" },
+        { chave: "operacoes", rotulo: "Pendentes", formato: "numero" },
+      ],
+      limite: 200,
+      curvaAbc: true,
+    },
+  ],
+};
+
 export const PAINEIS_BI: PainelDefinicao[] = [
   faturamento,
   entradaPedidos,
@@ -1129,6 +1663,9 @@ export const PAINEIS_BI: PainelDefinicao[] = [
   painelFinanceiro("receber"),
   painelFinanceiro("pagar"),
   fluxoCaixa,
+  ordensProducao,
+  pecasProduzidas,
+  cargaProducao,
 ];
 
 export function buscarDefinicaoPainel(chave: string): PainelDefinicao | null {

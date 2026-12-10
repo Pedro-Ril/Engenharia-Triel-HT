@@ -85,8 +85,26 @@ const ROTULOS_CODIGO: Record<string, Record<string, string>> = {
   },
 };
 
+/*
+ * Grupo sem valor ({codigo: null, descricao: null}): na Triel a máquina e o
+ * operador só vêm nos apontamentos via API, então "sem máquina" é a maior
+ * fatia -- mostrar com nome, não esconder (e não deixa clicar: código vazio).
+ */
+const ROTULO_VAZIO: Record<string, string> = {
+  maquina: "Sem máquina",
+  operador: "Sem operador",
+  cliente: "Sem cliente",
+  centro: "Sem centro de trabalho",
+  representante: "Sem representante",
+  portador: "Sem portador",
+  item: "Sem item",
+};
+
 function valorDaDimensao(dimensao: string, bruto: unknown): ValorDimensao {
   const valor = valorDimensao(bruto);
+  if (!valor.codigo && (valor.rotulo === "(sem descrição)" || valor.rotulo === "(vazio)")) {
+    return { codigo: "", rotulo: ROTULO_VAZIO[dimensao] ?? "Não informado" };
+  }
   if (dimensao === "empresa") {
     const curto = NOME_CURTO_EMPRESA.get(valor.codigo);
     if (curto) return { codigo: valor.codigo, rotulo: curto };

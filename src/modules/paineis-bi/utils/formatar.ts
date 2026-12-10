@@ -17,6 +17,8 @@ export function formatarValor(valor: number | null | undefined, formato: Formato
       return `${decimal.format(valor)}%`;
     case "dias":
       return `${inteiro.format(valor)} ${Math.round(valor) === 1 ? "dia" : "dias"}`;
+    case "horas":
+      return `${decimal.format(Math.round(valor * 10) / 10)} h`;
     default:
       return Number.isInteger(valor) ? inteiro.format(valor) : decimal.format(valor);
   }
@@ -26,6 +28,11 @@ export function formatarValor(valor: number | null | undefined, formato: Formato
 export function formatarValorCurto(valor: number | null | undefined, formato: FormatoValor): string {
   if (valor === null || valor === undefined || !Number.isFinite(valor)) return "—";
   if (formato === "percentual" || formato === "dias") return formatarValor(valor, formato);
+  if (formato === "horas") {
+    const absolutoHoras = Math.abs(valor);
+    if (absolutoHoras >= 1e4) return `${(valor / 1e3).toLocaleString("pt-BR", { maximumFractionDigits: 1 })} mil h`;
+    return `${inteiro.format(valor)} h`;
+  }
 
   const absoluto = Math.abs(valor);
   const prefixo = formato === "moeda" ? "R$ " : "";
@@ -52,6 +59,8 @@ export function rotuloDimensao(dimensao: string, valor: ValorDimensao | undefine
   if (!valor) return "—";
   if (DIMENSOES_TEMPO.has(dimensao)) return rotuloTempo(valor.codigo, curto);
   if (dimensao === "faixa" && curto) return faixaCurta(valor.rotulo);
+  /* Idade da OP: "Mais de 90 dias" -> "+90 dias" no eixo. */
+  if (dimensao === "faixa_idade" && curto) return valor.rotulo.replace(/^mais de\s+(\d+)\s+dias$/i, "+$1 dias");
   return valor.rotulo;
 }
 

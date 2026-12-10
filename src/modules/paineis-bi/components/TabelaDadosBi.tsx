@@ -135,7 +135,8 @@ export function TabelaDadosBi({
   function clicarLinha(linha: LinhaDados) {
     if (!dimensaoClicavel) return;
     const valor = linha.dimensoes[dimensaoClicavel];
-    if (valor) onSelecionar(dimensaoClicavel, valor);
+    /* Grupo sem código ("Sem cliente") não filtra. */
+    if (valor?.codigo) onSelecionar(dimensaoClicavel, valor);
   }
 
   if (resultado.linhas.length === 0) {
@@ -263,6 +264,7 @@ export function TabelaDadosBi({
                   )}
                   {onDetalhar && (
                     <TableCell className={styles.celulaAcao}>
+                      {linha.dimensoes[dimensoes[0]]?.codigo ? (
                       <IconButton
                         icon={<FileSearch size={15} />}
                         label={`Ver documentos de ${linha.dimensoes[dimensoes[0]]?.rotulo ?? ""}`}
@@ -274,6 +276,7 @@ export function TabelaDadosBi({
                           if (valor) onDetalhar(valor);
                         }}
                       />
+                      ) : null}
                     </TableCell>
                   )}
                 </TableRow>

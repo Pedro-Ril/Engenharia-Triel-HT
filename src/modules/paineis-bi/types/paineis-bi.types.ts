@@ -10,7 +10,7 @@
 
 export type AreaPainel = "Comercial" | "Financeiro" | "Suprimentos" | "Produção" | "Controladoria";
 
-export type FormatoValor = "moeda" | "numero" | "percentual" | "dias";
+export type FormatoValor = "moeda" | "numero" | "percentual" | "dias" | "horas";
 
 /* Datasets do ERP (rotas /api/bi/{dataset} da API Oracle_Db_FoccoERP). */
 export type DatasetErp =
@@ -20,10 +20,16 @@ export type DatasetErp =
   | "pedidos"
   | "carteira"
   | "contas-receber"
-  | "contas-pagar";
+  | "contas-pagar"
+  | "ordens"
+  | "producao"
+  | "carga";
 
 /* Vendas para empresas do próprio grupo (Usitec -> Triel etc.). */
 export type OpcaoIntercompany = "incluir" | "excluir" | "apenas";
+
+/* Produção: produto final (OP de topo), componente ou tudo. */
+export type OpcaoNivel = "topo" | "componente" | "todos";
 
 /* Período da tela. "todos" só existe em painel cujo período é opcional. */
 export type PresetPeriodo =
@@ -132,6 +138,14 @@ export interface WidgetGrafico extends WidgetBase {
   /* Ordena por valor (ranking) em vez da ordem que vem do ERP. */
   ordenarPorValor?: boolean;
   /*
+   * O ERP ordena e corta o "limite" pela 1ª métrica DO DATASET (ex.: peças).
+   * Quando o gráfico mostra outra (ex.: horas por centro), o portal ordena por
+   * esta métrica -- peça `limite` alto (todos os grupos) e use `exibir`.
+   */
+  ordenarPor?: string;
+  /* Quantos mostrar depois de ordenar (ex.: os 12 maiores). */
+  exibir?: number;
+  /*
    * Gráfico comparativo: uma série por fonte (ex.: a receber x a pagar),
    * cada uma de um dataset, juntadas pela dimensão `agrupar`. Com fontes,
    * `metricas` lista as mesmas séries (chave = id da fonte) para tabela e
@@ -151,6 +165,11 @@ export interface WidgetRanking extends WidgetBase {
   limite?: number;
   /* Mostra percentual, acumulado e classe ABC (o ERP calcula com uma dimensão só). */
   curvaAbc?: boolean;
+  /*
+   * Ordem e curva ABC por esta métrica, recalculadas no portal (o ERP faz pela
+   * 1ª métrica do dataset). Peça `limite` alto: o ABC é sobre o que voltou.
+   */
+  ordenarPor?: string;
 }
 
 export type WidgetDefinicao = WidgetIndicadores | WidgetGrafico | WidgetRanking;
@@ -174,7 +193,11 @@ export interface PainelDefinicao {
    */
   secoes?: { id: string; titulo: string; descricao?: string }[];
   /* Filtros extras da barra deste painel. */
-  filtros?: { intercompany?: boolean };
+  filtros?: {
+    intercompany?: boolean;
+    /* Filtro "Nível" (produção), com o valor com que o painel abre. */
+    nivel?: OpcaoNivel;
+  };
   /*
    * Número principal do painel, mostrado no card da vitrine (/paineis):
    * um indicador do widget de indicadores, no período padrão do painel.
@@ -227,6 +250,8 @@ export interface FiltrosPainel {
   cruzados: FiltroCruzado[];
   /* Só em painel com filtros.intercompany; ausente = "incluir" (padrão do ERP). */
   intercompany?: OpcaoIntercompany;
+  /* Só em painel com filtros.nivel. */
+  nivel?: OpcaoNivel;
 }
 
 /* ---- Resposta normalizada de um widget ---- */

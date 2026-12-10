@@ -110,6 +110,7 @@ const FORMATO_EXCEL: Record<MetricaWidget["formato"], string> = {
   numero: "#,##0",
   percentual: '0.00"%"',
   dias: "0",
+  horas: '#,##0.0 "h"',
 };
 
 /* Aplica formato numérico a uma coluna inteira (do cabeçalho para baixo). */

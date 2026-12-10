@@ -4,6 +4,7 @@ import { ValidationError } from "@/lib/auth/errors";
 import {
   CHAVE_SALDO_COMPARATIVO,
   DATASETS_COM_DETALHE,
+  DATASETS_COM_NIVEL,
   DATASETS_COM_INTERCOMPANY,
   DIMENSOES_DETALHE,
   DIMENSOES_TEMPO,
@@ -19,6 +20,7 @@ import type {
   FiltrosPainel,
   LinhaDados,
   OpcaoIntercompany,
+  OpcaoNivel,
   PainelDefinicao,
   PeriodoWidget,
   ResultadoConsulta,
@@ -63,7 +65,12 @@ const CODIGOS_EMPRESA = new Set(EMPRESAS_BI.map((empresa) => empresa.codigo));
 const CODIGO_VALIDO = /^[A-Za-z0-9._\-/ ]{1,40}$/;
 const MAXIMO_FILTROS_CRUZADOS = 6;
 const OPCOES_INTERCOMPANY = new Set<OpcaoIntercompany>(["incluir", "excluir", "apenas"]);
+const OPCOES_NIVEL = new Set<OpcaoNivel>(["topo", "componente", "todos"]);
 const ROTULO_INTERCOMPANY = "Vendas do grupo";
+/* Valores de filtro que são grupos de outros (para o clique numa parte valer, ver montarConsulta). */
+const GRUPOS_FILTRO: Record<string, Record<string, string[]>> = {
+  situacao: { abertas: ["nao_iniciada", "em_producao", "aguardando_encerramento", "sem_roteiro"] },
+};
 
 export interface ContextoConsulta {
   usuario: { id: string; samAccountName: string };
@@ -137,10 +144,18 @@ export function validarFiltros(
     intercompany = o.intercompany as OpcaoIntercompany;
   }
 
+  let nivel: OpcaoNivel | undefined;
+  if (o.nivel !== undefined && o.nivel !== null) {
+    if (!painel.filtros?.nivel || !OPCOES_NIVEL.has(o.nivel as OpcaoNivel)) {
+      throw new ValidationError("Filtro de nível inválido.");
+    }
+    nivel = o.nivel as OpcaoNivel;
+  }
+
   /* Um filtro por dimensão: o clique novo substitui o anterior. */
   const porDimensao = new Map(cruzados.map((filtro) => [filtro.dimensao, filtro]));
 
-  return { dtInicio, dtFim, empresas: empresasValidas, cruzados: [...porDimensao.values()], intercompany };
+  return { dtInicio, dtFim, empresas: empresasValidas, cruzados: [...porDimensao.values()], intercompany, nivel };
 }
 
 /* Empresas que a consulta usa: as escolhidas; sem escolha, as permitidas (vazio = todas). */
@@ -198,6 +213,9 @@ function montarConsulta(
     else filtrosIgnorados.push(ROTULO_INTERCOMPANY);
   }
 
+  /* Nível da barra (produção); o clique numa fatia de nível, abaixo, vence. */
+  if (filtros.nivel && DATASETS_COM_NIVEL.has(opcoes.dataset)) extras.set("nivel", filtros.nivel);
+
   for (const filtro of filtros.cruzados) {
     /*
      * O gráfico não se filtra pela dimensão do PRÓPRIO EIXO: só destaca o valor
@@ -230,7 +248,7 @@ function montarConsulta(
       continue;
     }
 
-    const traducao = VALORES_FILTRO_CRUZADO[filtro.dimensao];
+    const traducao = VALORES_FILTRO_CRUZADO[`${opcoes.dataset}.${filtro.dimensao}`];
     if (traducao) {
       const valor = traducao[filtro.codigo.toUpperCase()];
       if (!valor) {
@@ -258,8 +276,32 @@ function montarConsulta(
   parametros.set("limite", String(opcoes.limite));
 
   for (const [chave, valor] of extras) parametros.set(chave, valor);
-  /* Parâmetro fixo da definição (ex.: situacao=liberado) vence o do clique. */
-  for (const [chave, valor] of Object.entries(opcoes.parametros ?? {})) parametros.set(chave, valor);
+  /*
+   * Parâmetro fixo da definição (ex.: situacao=liberado) vence o do clique --
+   * exceto quando o fixo é um GRUPO e o clique é parte dele (fixo
+   * situacao=abertas + clique em "Em produção" = em_producao).
+   */
+  for (const [chave, valor] of Object.entries(opcoes.parametros ?? {})) {
+    if (chave === "cod_emp") continue;
+    const doClique = extras.get(chave);
+    if (doClique && GRUPOS_FILTRO[chave]?.[valor]?.includes(doClique)) continue;
+    parametros.set(chave, valor);
+  }
+
+  /*
+   * Empresa fixa na definição (ex.: ranking só da Usitec) NUNCA amplia o que
+   * o usuário pode ver: cruza com as empresas da consulta (filtro, clique ou
+   * restrição do usuário). Sem interseção, o widget não tem o que mostrar.
+   */
+  const empresaFixa = opcoes.parametros?.cod_emp;
+  if (empresaFixa) {
+    const fixas = empresaFixa.split(",").map(Number);
+    const permitidas = empresas.length > 0 ? fixas.filter((codigo) => empresas.includes(codigo)) : fixas;
+    if (permitidas.length === 0) {
+      throw new ValidationError("Este gráfico é de uma empresa que está fora do filtro de empresas.");
+    }
+    parametros.set("cod_emp", permitidas.join(","));
+  }
 
   if (ctx.atualizar) parametros.set("atualizar", "true");
 
@@ -302,14 +344,51 @@ export async function carregarDadosWidget(
     limite: widget.limite ?? LIMITE_PADRAO,
   });
 
-  const [resultado, metas] = await Promise.all([
+  const [resultadoErp, metas] = await Promise.all([
     consultarDatasetErp(consulta, ctx.usuario),
     widget.tipo !== "ranking" && widget.meta && intervalo
       ? metasPorMes(intervalo, empresasDaConsulta(consulta))
       : Promise.resolve(undefined),
   ]);
 
+  const resultado = reordenar(widget, resultadoErp);
   return { widgetId: widget.id, resultado, metas, filtrosIgnorados, geradoEm: resultado.geradoEm };
+}
+
+/*
+ * O ERP ordena, corta o limite e calcula a curva ABC pela 1ª métrica do
+ * dataset (ex.: peças). Widget com `ordenarPor` (horas por centro, quantidade
+ * por operador) é reordenado aqui pela métrica que ele mostra, com o ABC
+ * recalculado sobre as linhas que voltaram e o corte em `exibir`.
+ */
+function reordenar(widget: WidgetDefinicao, resultado: ResultadoConsulta): ResultadoConsulta {
+  if (widget.tipo === "indicadores" || !widget.ordenarPor) return resultado;
+  const metrica = widget.ordenarPor;
+  const valor = (linha: LinhaDados) => linha.metricas[metrica] ?? 0;
+
+  let linhas = [...resultado.linhas].sort((a, b) => valor(b) - valor(a));
+
+  if (widget.tipo === "ranking" && widget.curvaAbc) {
+    const total = linhas.reduce((soma, linha) => soma + Math.max(valor(linha), 0), 0);
+    let acumulado = 0;
+    linhas = linhas.map((linha) => {
+      const percentual = total > 0 ? (Math.max(valor(linha), 0) / total) * 100 : 0;
+      acumulado += percentual;
+      const classe = acumulado <= 80 + 1e-9 || percentual === acumulado ? "A" : acumulado <= 95 + 1e-9 ? "B" : "C";
+      return {
+        ...linha,
+        percentual: Math.round(percentual * 100) / 100,
+        percentualAcumulado: Math.round(acumulado * 100) / 100,
+        classe,
+      };
+    });
+  }
+
+  const exibir = widget.tipo !== "ranking" ? widget.exibir : undefined;
+  const cortado = exibir !== undefined && linhas.length > exibir;
+  if (cortado) linhas = linhas.slice(0, exibir);
+
+  return { ...resultado, linhas, total: linhas.length, possuiMais: resultado.possuiMais || cortado };
 }
 
 /* Empresas efetivamente consultadas (inclui o clique numa empresa); vazio = todas. */

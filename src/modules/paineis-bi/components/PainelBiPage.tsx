@@ -24,6 +24,7 @@ import {
   FILTROS_CRUZADOS_DATASET,
   ROTULOS_DIMENSAO,
   ROTULOS_INTERCOMPANY,
+  ROTULOS_NIVEL,
 } from "@/lib/paineis-bi/definicoes";
 
 import { buscarDadosWidget, registrarExportacaoPainel } from "../services/paineis-bi.service";
@@ -32,6 +33,7 @@ import type {
   FiltroCruzado,
   FiltrosPainel,
   OpcaoIntercompany,
+  OpcaoNivel,
   PainelDefinicao,
   PresetPeriodo,
   ValorDimensao,
@@ -91,6 +93,9 @@ export function PainelBiPage({ definicao, ativo, empresasPermitidas }: PainelBiP
   /* Padrão "incluir": igual ao ERP e ao Agile BI (decisão de 09/12/2026). */
   const [intercompany, setIntercompany] = useState<OpcaoIntercompany>("incluir");
   const temIntercompany = Boolean(definicao.filtros?.intercompany);
+  /* Produção: nível (produto final x componentes), com o padrão de cada painel. */
+  const nivelPadrao = definicao.filtros?.nivel;
+  const [nivel, setNivel] = useState<OpcaoNivel>(nivelPadrao ?? "todos");
 
   /* Empresas do seletor: só as que o usuário pode ver (o servidor confere de novo). */
   const empresasDisponiveis = useMemo(
@@ -149,10 +154,11 @@ export function PainelBiPage({ definicao, ativo, empresasPermitidas }: PainelBiP
         empresas: empresas.map(Number),
         cruzados,
         ...(temIntercompany ? { intercompany } : {}),
+        ...(nivelPadrao ? { nivel } : {}),
       },
       problemaPeriodo: null,
     };
-  }, [preset, dtInicioDigitado, dtFimDigitado, empresas, cruzados, temIntercompany, intercompany]);
+  }, [preset, dtInicioDigitado, dtFimDigitado, empresas, cruzados, temIntercompany, intercompany, nivelPadrao, nivel]);
 
   const chaveConsulta = filtros ? JSON.stringify({ filtros, token: atualizacao.token }) : null;
 
@@ -273,6 +279,7 @@ export function PainelBiPage({ definicao, ativo, empresasPermitidas }: PainelBiP
       { rotulo: "Período", valor: descricaoPeriodo },
       { rotulo: "Empresas", valor: nomesEmpresas },
       ...(temIntercompany ? [{ rotulo: "Vendas do grupo", valor: ROTULOS_INTERCOMPANY[intercompany] }] : []),
+      ...(nivelPadrao ? [{ rotulo: "Nível", valor: ROTULOS_NIVEL[nivel] }] : []),
       ...cruzados.map((filtro) => ({
         rotulo: ROTULOS_DIMENSAO[filtro.dimensao] ?? filtro.dimensao,
         valor: rotuloCruzado(filtro),
@@ -419,6 +426,21 @@ export function PainelBiPage({ definicao, ativo, empresasPermitidas }: PainelBiP
                 />
               </Field>
             </div>
+
+            {nivelPadrao && (
+              <div className={styles.filtroSelecao}>
+                <Field label="Nível">
+                  <Dropdown
+                    value={nivel}
+                    options={(["topo", "componente", "todos"] as const).map((opcao) => ({
+                      value: opcao,
+                      label: ROTULOS_NIVEL[opcao],
+                    }))}
+                    onValueChange={(valor) => setNivel(valor as OpcaoNivel)}
+                  />
+                </Field>
+              </div>
+            )}
 
             {temIntercompany && (
               <div className={styles.filtroSelecao}>

@@ -208,7 +208,8 @@ export function WidgetGraficoBi({ widget, resultado, selecionado, clicavel, onSe
   };
 
   const selecionarPonto = (ponto: PontoSerie | undefined) => {
-    if (!clicavel || !ponto || ponto.chave === CHAVE_OUTROS) return;
+    /* Grupo sem código ("Sem máquina") não filtra: não há valor para mandar ao ERP. */
+    if (!clicavel || !ponto || !ponto.chave || ponto.chave === CHAVE_OUTROS) return;
     onSelecionar(widget.agrupar, { codigo: ponto.chave, rotulo: ponto.rotulo });
   };
 
@@ -277,8 +278,10 @@ export function WidgetGraficoBi({ widget, resultado, selecionado, clicavel, onSe
   }
 
   if (widget.tipo === "barras") {
+    /* Uma barra a cada ~26 px: com 15 centros, 300 px apertava os nomes. */
+    const altura = Math.max(300, pontos.length * 26 + 60);
     return (
-      <div className={styles.grafico}>
+      <div className={styles.grafico} style={{ height: altura }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={pontos} layout="vertical" margin={{ top: 4, right: 16, left: 4, bottom: 0 }} onClick={aoClicarNoGrafico} style={{ cursor }}>
             <CartesianGrid horizontal={false} stroke={COR_GRADE_GRAFICO} strokeDasharray="3 3" />
