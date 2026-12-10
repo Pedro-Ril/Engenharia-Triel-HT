@@ -1,4 +1,3 @@
-import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
 import { requirePainelBi } from "@/lib/paineis-bi/autorizacao-paineis";
@@ -10,11 +9,6 @@ export const dynamic = "force-dynamic";
 
 interface PageProps {
   params: Promise<{ chave: string }>;
-}
-
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
-  const definicao = buscarDefinicaoPainel((await params).chave);
-  return { title: definicao ? `${definicao.titulo} · Painéis BI` : "Painéis BI" };
 }
 
 export default async function PainelPage({ params }: PageProps) {

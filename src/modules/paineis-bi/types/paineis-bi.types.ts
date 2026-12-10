@@ -82,10 +82,14 @@ export interface IndicadorDefinicao {
    *  - "erp" (padrão): totais do dataset;
    *  - "meta": soma das metas cadastradas no portal para o período e as
    *    empresas; `metrica` + `dataset` dizem qual realizado comparar (% atingido);
-   *  - "calculo": diferença entre dois outros indicadores do mesmo widget.
+   *  - "contagem": quantas linhas o agrupamento por `contar` devolve;
+   *  - "calculo": conta entre dois outros indicadores do mesmo widget --
+   *    "diferenca" (mais - menos, padrão) ou "razao" (mais / menos x 100, em %).
    */
-  fonte?: "erp" | "meta" | "calculo";
-  calculo?: { mais: string; menos: string };
+  fonte?: "erp" | "meta" | "calculo" | "contagem";
+  /* fonte "contagem": quantos valores distintos desta dimensão o recorte tem (ex.: clientes com título vencido). */
+  contar?: string;
+  calculo?: { mais: string; menos: string; tipo?: "diferenca" | "razao" };
 }
 
 /* Uma série de um gráfico comparativo (cada uma de um dataset), juntadas pela dimensão do eixo. */
@@ -100,6 +104,8 @@ export interface FonteComparativa {
 
 interface WidgetBase {
   id: string;
+  /* Aba do painel em que o widget aparece (painel com `secoes`); sem aba = em todas. */
+  secao?: string;
   titulo: string;
   descricao?: string;
   dataset: DatasetErp;
@@ -161,6 +167,12 @@ export interface PainelDefinicao {
     /* Como o período é aplicado neste painel (aparece na tela). */
     referencia: string;
   };
+  /*
+   * Abas do painel (ex.: Visão geral | Inadimplência | A vencer). Cada
+   * widget diz a sua em `secao`. Filtros e cliques valem para todas as
+   * abas; só a aba aberta é consultada e exportada.
+   */
+  secoes?: { id: string; titulo: string; descricao?: string }[];
   /* Filtros extras da barra deste painel. */
   filtros?: { intercompany?: boolean };
   /*

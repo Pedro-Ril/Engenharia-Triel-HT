@@ -382,6 +382,139 @@
   white-space: nowrap;
 }
 
+/* ---------- Gaveta de documentos ---------- */
+
+/* Mais larga que o "large" do Drawer (760 px): documento, data, valor e detalhes sem rolagem lateral. */
+.gavetaDetalhe {
+  width: min(1120px, calc(100vw - 24px)) !important;
+}
+
+/* Corpo em coluna; quem rola é a própria gaveta (uma barra só, na borda da tela). */
+.gavetaCorpo {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.detalheResumo {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+}
+
+.detalheResumoCard {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  background: var(--bg-surface-soft);
+}
+
+.detalheResumoRotulo {
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.detalheResumoValor {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Busca da gaveta: só posição para a lupa (sem flex-basis -- na coluna viraria altura). */
+.detalheBusca {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.detalheBusca input {
+  padding-left: 36px;
+}
+
+.detalheEtiquetas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.detalheEtiqueta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.8rem;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detalheEtiquetaRotulo {
+  color: var(--text-muted);
+}
+
+.detalheEtiquetaRotulo::after {
+  content: ":";
+}
+
+/*
+ * Uma rolagem só: a da gaveta. A tabela não rola sozinha -- com rolagem
+ * própria, a barra dela ficava POR CIMA do cabeçalho e do fim da tabela.
+ * O contêiner do Table perde o overflow (as colunas já cabem: ~100 px cada)
+ * e o cabeçalho gruda no topo da área que rola.
+ */
+.detalheTabela > div:first-child {
+  overflow: visible;
+}
+
+.detalheTabela th {
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+}
+
+.detalheNumero {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.detalheDocumento {
+  white-space: nowrap;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.detalheOrdenar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.detalheOrdenar:focus-visible {
+  outline: 2px solid var(--primary-ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.detalheOrdenarInativo {
+  opacity: 0.35;
+}
+
 /* Coluna do botão "ver documentos" no ranking. */
 .celulaAcao {
   width: 44px;

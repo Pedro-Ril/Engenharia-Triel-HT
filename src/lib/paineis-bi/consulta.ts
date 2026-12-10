@@ -54,6 +54,8 @@ import { metasPorMes, somarMetas } from "./metas";
 /* O ERP aceita até 120 meses. */
 const MAXIMO_MESES = 120;
 const LIMITE_PADRAO = 500;
+/* Contagem de distintos (ex.: clientes com vencido): o ERP devolve até 5000 grupos. */
+const LIMITE_CONTAGEM = 5000;
 /* O ERP devolve no máximo 500 documentos por lista. */
 const LIMITE_DETALHE = 500;
 const CODIGOS_EMPRESA = new Set(EMPRESAS_BI.map((empresa) => empresa.codigo));
@@ -157,6 +159,12 @@ interface OpcoesMontagem {
   limite: number;
   /* Mesmo período do ano anterior (comparação). */
   anoAnterior?: boolean;
+  /*
+   * Aplica também o clique na dimensão do eixo. Gráfico não se filtra pelo
+   * próprio eixo (só destaca), mas uma CONTAGEM sim: clicou num cliente,
+   * "clientes com vencido" tem de virar 1 (ou 0).
+   */
+  filtrarProprioEixo?: boolean;
 }
 
 interface Montagem {
@@ -196,7 +204,7 @@ function montarConsulta(
      * clicado (senão sobraria uma barra só). A série (ex.: empresa nas colunas
      * por mês) filtra normalmente -- clicou em Usitec, a pilha mostra só Usitec.
      */
-    if (opcoes.dimensoes[0] === filtro.dimensao) continue;
+    if (!opcoes.filtrarProprioEixo && opcoes.dimensoes[0] === filtro.dimensao) continue;
 
     const parametro = mapa[filtro.dimensao];
     const rotulo = ROTULOS_DIMENSAO[filtro.dimensao] ?? filtro.dimensao;
@@ -369,6 +377,21 @@ async function carregarIndicadores(
             metricas: [],
             limite: 1,
           };
+          if (item.fonte === "contagem" && item.contar) {
+            /* Quantos clientes/fornecedores/itens distintos o recorte tem: linhas do agrupamento. */
+            const contagem = montarConsulta(painel, filtros, ctx, {
+              ...opcoes,
+              dimensoes: [item.contar],
+              limite: LIMITE_CONTAGEM,
+              filtrarProprioEixo: true,
+            });
+            contagem.filtrosIgnorados.forEach((rotulo) => ignorados.add(rotulo));
+            const resultado = await consultar(contagem);
+            /* O ERP só devolve grupo com saldo no recorte -- cada linha é um cliente/fornecedor. */
+            indicadores[item.id] = { valor: resultado.linhas.length, erro: null };
+            return;
+          }
+
           const montagem = montarConsulta(painel, filtros, ctx, opcoes);
           montagem.filtrosIgnorados.forEach((rotulo) => ignorados.add(rotulo));
 
@@ -413,10 +436,16 @@ async function carregarIndicadores(
   for (const item of widget.itens.filter((indicador) => indicador.fonte === "calculo" && indicador.calculo)) {
     const mais = indicadores[item.calculo!.mais];
     const menos = indicadores[item.calculo!.menos];
-    indicadores[item.id] =
-      mais?.valor !== null && mais?.valor !== undefined && menos?.valor !== null && menos?.valor !== undefined
-        ? { valor: mais.valor - menos.valor, erro: null }
-        : { valor: null, erro: mais?.erro ?? menos?.erro ?? null };
+    const temOsDois =
+      mais?.valor !== null && mais?.valor !== undefined && menos?.valor !== null && menos?.valor !== undefined;
+    if (!temOsDois) {
+      indicadores[item.id] = { valor: null, erro: mais?.erro ?? menos?.erro ?? null };
+    } else if (item.calculo!.tipo === "razao") {
+      /* Razão em %: sem base (0) não há percentual. */
+      indicadores[item.id] = { valor: menos!.valor ? (mais!.valor! / menos!.valor!) * 100 : null, erro: null };
+    } else {
+      indicadores[item.id] = { valor: mais!.valor! - menos!.valor!, erro: null };
+    }
   }
 
   return {

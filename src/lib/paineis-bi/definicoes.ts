@@ -396,16 +396,27 @@ const carteira: PainelDefinicao = {
   ],
 };
 
-/* Contas a receber e a pagar têm a mesma estrutura; muda o "outro lado" e a natureza padrão. */
+/*
+ * Contas a receber e a pagar têm a mesma estrutura; muda o "outro lado"
+ * (cliente x fornecedor), a natureza padrão e o que só existe no receber
+ * (representante). Três abas:
+ *   - Visão geral: saldo, aging, vencimentos, empresas, portadores, ranking;
+ *   - Inadimplência/Vencidos: só títulos vencidos (situacao=vencido) --
+ *     quem mais deve, há quanto tempo, quem acompanha a cobrança;
+ *   - A vencer: só títulos a vencer (situacao=a_vencer) -- o que entra/sai.
+ */
 function painelFinanceiro(lado: "receber" | "pagar"): PainelDefinicao {
   const receber = lado === "receber";
   const dataset: DatasetErp = receber ? "contas-receber" : "contas-pagar";
   const parte = receber ? "cliente" : "fornecedor";
   const rotuloParte = receber ? "Clientes" : "Fornecedores";
+  const vencido = { situacao: "vencido" };
+  const aVencer = { situacao: "a_vencer" };
 
-  const widgets: WidgetDefinicao[] = [
+  const geral: WidgetDefinicao[] = [
     {
       id: "indicadores",
+      secao: "geral",
       tipo: "indicadores",
       titulo: "Indicadores",
       dataset,
@@ -413,27 +424,23 @@ function painelFinanceiro(lado: "receber" | "pagar"): PainelDefinicao {
       itens: [
         { id: "saldo", rotulo: receber ? "Saldo a receber" : "Saldo a pagar", metrica: "saldo", formato: "moeda" },
         { id: "vencido", rotulo: "Vencido", metrica: "vencido", formato: "moeda", variante: "danger" },
+        {
+          id: "percentual-vencido",
+          rotulo: "% vencido",
+          metrica: "",
+          formato: "percentual",
+          fonte: "calculo",
+          calculo: { mais: "vencido", menos: "saldo", tipo: "razao" },
+          dica: "do saldo em aberto",
+        },
         { id: "a-vencer", rotulo: "A vencer", metrica: "aVencer", formato: "moeda" },
-        {
-          id: "vence-mes",
-          rotulo: "Vencimento no mês",
-          metrica: "saldo",
-          formato: "moeda",
-          periodo: "mes_atual",
-        },
+        { id: "vence-mes", rotulo: "Vencimento no mês", metrica: "saldo", formato: "moeda", periodo: "mes_atual" },
         { id: "titulos", rotulo: "Títulos em aberto", metrica: "titulos", formato: "numero" },
-        {
-          id: "atraso",
-          rotulo: "Atraso médio",
-          metrica: "diasAtrasoMedio",
-          formato: "dias",
-          dica: "dos títulos vencidos",
-          parametros: { situacao: "vencido" },
-        },
       ],
     },
     {
       id: "aging",
+      secao: "geral",
       tipo: "colunas",
       titulo: "Por faixa de vencimento",
       descricao: "Quanto está a vencer e há quanto tempo o restante venceu.",
@@ -444,6 +451,7 @@ function painelFinanceiro(lado: "receber" | "pagar"): PainelDefinicao {
     },
     {
       id: "proximos-meses",
+      secao: "geral",
       tipo: "colunas",
       titulo: "Vencimentos nos próximos 12 meses",
       dataset,
@@ -455,6 +463,7 @@ function painelFinanceiro(lado: "receber" | "pagar"): PainelDefinicao {
     },
     {
       id: "por-empresa",
+      secao: "geral",
       tipo: "pizza",
       titulo: "Por empresa",
       dataset,
@@ -462,27 +471,61 @@ function painelFinanceiro(lado: "receber" | "pagar"): PainelDefinicao {
       agrupar: "empresa",
       metricas: [{ chave: "saldo", rotulo: "Saldo", formato: "moeda" }],
     },
-    {
-      id: "por-portador",
-      tipo: "barras",
-      titulo: "Por portador (banco)",
-      dataset,
-      largura: "metade",
-      agrupar: "portador",
-      metricas: [{ chave: "saldo", rotulo: "Saldo", formato: "moeda" }],
-      limite: 10,
-      ordenarPorValor: true,
-    },
+    receber
+      ? {
+          id: "por-portador",
+          secao: "geral",
+          tipo: "barras",
+          titulo: "Por portador (banco)",
+          dataset,
+          largura: "metade",
+          agrupar: "portador",
+          metricas: [{ chave: "saldo", rotulo: "Saldo", formato: "moeda" }],
+          limite: 10,
+          ordenarPorValor: true,
+        }
+      : {
+          /* No pagar, a natureza (adiantamento, previsão) faz par com a empresa. */
+          id: "por-natureza",
+          secao: "geral",
+          tipo: "pizza",
+          titulo: "Composição por natureza",
+          descricao: "Inclui adiantamentos e previsões, que ficam fora do saldo a pagar.",
+          dataset,
+          largura: "metade",
+          agrupar: "natureza",
+          parametros: { natureza: "todas" },
+          metricas: [{ chave: "saldo", rotulo: "Saldo", formato: "moeda" }],
+        },
+    ...(receber
+      ? []
+      : [
+          {
+            id: "por-portador",
+            secao: "geral",
+            tipo: "barras" as const,
+            titulo: "Por portador (banco)",
+            dataset,
+            largura: "inteira" as const,
+            agrupar: "portador",
+            metricas: [{ chave: "saldo", rotulo: "Saldo", formato: "moeda" as const }],
+            limite: 10,
+            ordenarPorValor: true,
+          },
+        ]),
     {
       id: `ranking-${parte}`,
+      secao: "geral",
       tipo: "ranking",
       titulo: rotuloParte,
+      descricao: "Clique no cabeçalho para ordenar (ex.: por Vencido).",
       dataset,
       largura: "inteira",
       agrupar: parte,
       metricas: [
         { chave: "saldo", rotulo: "Saldo", formato: "moeda" },
         { chave: "vencido", rotulo: "Vencido", formato: "moeda" },
+        { chave: "aVencer", rotulo: "A vencer", formato: "moeda" },
         { chave: "titulos", rotulo: "Títulos", formato: "numero" },
         { chave: "diasAtrasoMedio", rotulo: "Atraso médio", formato: "dias" },
       ],
@@ -491,33 +534,204 @@ function painelFinanceiro(lado: "receber" | "pagar"): PainelDefinicao {
     },
   ];
 
-  /*
-   * Contas a pagar: a natureza (adiantamento, previsão) faz par com
-   * "Por empresa" na mesma linha, e o portador vai para a linha inteira --
-   * cada linha da grade soma 12 (docs/paineis-bi/padrao.md).
-   */
-  if (!receber) {
-    const indicePortador = widgets.findIndex((widget) => widget.id === "por-portador");
-    widgets[indicePortador] = { ...widgets[indicePortador], largura: "inteira" };
-    widgets.splice(indicePortador, 0, {
-      id: "por-natureza",
-      tipo: "pizza",
-      titulo: "Composição por natureza",
-      descricao: "Inclui adiantamentos e previsões, que ficam fora do saldo a pagar.",
+  const inadimplencia: WidgetDefinicao[] = [
+    {
+      id: "indicadores-vencidos",
+      secao: "vencidos",
+      tipo: "indicadores",
+      titulo: receber ? "Inadimplência" : "Vencidos",
+      dataset,
+      largura: "inteira",
+      itens: [
+        { id: "vencido", rotulo: "Vencido", metrica: "saldo", formato: "moeda", parametros: vencido, variante: "danger" },
+        { id: "saldo", rotulo: "Saldo em aberto", metrica: "saldo", formato: "moeda" },
+        {
+          id: "percentual",
+          rotulo: "% vencido",
+          metrica: "",
+          formato: "percentual",
+          fonte: "calculo",
+          calculo: { mais: "vencido", menos: "saldo", tipo: "razao" },
+          dica: "do saldo em aberto",
+        },
+        {
+          id: "com-vencido",
+          rotulo: receber ? "Clientes com vencido" : "Fornecedores com vencido",
+          metrica: "",
+          formato: "numero",
+          fonte: "contagem",
+          contar: parte,
+          parametros: vencido,
+        },
+        { id: "titulos", rotulo: "Títulos vencidos", metrica: "titulos", formato: "numero", parametros: vencido },
+        { id: "atraso", rotulo: "Atraso médio", metrica: "diasAtrasoMedio", formato: "dias", parametros: vencido, dica: "ponderado pelo saldo" },
+      ],
+    },
+    {
+      id: `vencido-${parte}`,
+      secao: "vencidos",
+      tipo: "ranking",
+      titulo: receber ? "Clientes com mais vencido" : "Fornecedores com mais vencido",
+      descricao: "Só títulos vencidos. Clique numa linha para filtrar o painel ou no ícone para ver os títulos.",
+      dataset,
+      largura: "inteira",
+      agrupar: parte,
+      parametros: vencido,
+      metricas: [
+        { chave: "saldo", rotulo: "Vencido", formato: "moeda" },
+        { chave: "titulos", rotulo: "Títulos", formato: "numero" },
+        { chave: "diasAtrasoMedio", rotulo: "Atraso médio", formato: "dias" },
+      ],
+      limite: 200,
+      curvaAbc: true,
+    },
+    {
+      id: "vencido-faixa",
+      secao: "vencidos",
+      tipo: "colunas",
+      titulo: "Há quanto tempo venceu",
       dataset,
       largura: "metade",
-      agrupar: "natureza",
-      parametros: { natureza: "todas" },
-      metricas: [{ chave: "saldo", rotulo: "Saldo", formato: "moeda" }],
-    });
-  }
+      agrupar: "faixa",
+      parametros: vencido,
+      metricas: [{ chave: "saldo", rotulo: "Vencido", formato: "moeda" }],
+    },
+    {
+      id: "vencido-mes",
+      secao: "vencidos",
+      tipo: "colunas",
+      titulo: "Vencido por mês de vencimento",
+      descricao: "Idade da dívida: em que mês cada valor venceu.",
+      dataset,
+      largura: "metade",
+      agrupar: "mes_vencimento",
+      parametros: vencido,
+      metricas: [{ chave: "saldo", rotulo: "Vencido", formato: "moeda" }],
+      limite: 1000,
+    },
+    receber
+      ? {
+          id: "vencido-representante",
+          secao: "vencidos",
+          tipo: "ranking",
+          titulo: "Vencido por representante",
+          descricao: "Quem acompanha a cobrança de cada carteira.",
+          dataset,
+          largura: "metade",
+          agrupar: "representante",
+          parametros: vencido,
+          metricas: [
+            { chave: "saldo", rotulo: "Vencido", formato: "moeda" },
+            { chave: "titulos", rotulo: "Títulos", formato: "numero" },
+          ],
+          limite: 200,
+          curvaAbc: true,
+        }
+      : {
+          id: "vencido-tipo-documento",
+          secao: "vencidos",
+          tipo: "barras",
+          titulo: "Vencido por tipo de documento",
+          dataset,
+          largura: "metade",
+          agrupar: "tipo_documento",
+          parametros: vencido,
+          metricas: [{ chave: "saldo", rotulo: "Vencido", formato: "moeda" }],
+          limite: 10,
+          ordenarPorValor: true,
+        },
+    {
+      id: "vencido-portador",
+      secao: "vencidos",
+      tipo: "barras",
+      titulo: "Vencido por portador (banco)",
+      dataset,
+      largura: "metade",
+      agrupar: "portador",
+      parametros: vencido,
+      metricas: [{ chave: "saldo", rotulo: "Vencido", formato: "moeda" }],
+      limite: 10,
+      ordenarPorValor: true,
+    },
+  ];
+
+  const futuro: WidgetDefinicao[] = [
+    {
+      id: "indicadores-a-vencer",
+      secao: "a-vencer",
+      tipo: "indicadores",
+      titulo: "A vencer",
+      dataset,
+      largura: "inteira",
+      itens: [
+        { id: "a-vencer", rotulo: "A vencer", metrica: "saldo", formato: "moeda", parametros: aVencer },
+        { id: "30-dias", rotulo: "Em 30 dias", metrica: "saldo", formato: "moeda", parametros: aVencer, periodo: "proximos_30_dias" },
+        { id: "90-dias", rotulo: "Em 90 dias", metrica: "saldo", formato: "moeda", parametros: aVencer, periodo: "proximos_90_dias" },
+        { id: "titulos", rotulo: "Títulos a vencer", metrica: "titulos", formato: "numero", parametros: aVencer },
+        {
+          id: "com-a-vencer",
+          rotulo: receber ? "Clientes" : "Fornecedores",
+          metrica: "",
+          formato: "numero",
+          fonte: "contagem",
+          contar: parte,
+          parametros: aVencer,
+          dica: "com títulos a vencer",
+        },
+      ],
+    },
+    {
+      id: "a-vencer-meses",
+      secao: "a-vencer",
+      tipo: "colunas",
+      titulo: receber ? "Recebimentos dos próximos 12 meses" : "Pagamentos dos próximos 12 meses",
+      descricao: "Por empresa. Só títulos ainda não vencidos.",
+      dataset,
+      largura: "inteira",
+      periodo: "proximos_12_meses",
+      agrupar: "mes_vencimento",
+      serie: "empresa",
+      parametros: aVencer,
+      metricas: [{ chave: "saldo", rotulo: "A vencer", formato: "moeda" }],
+      limite: 1000,
+    },
+    {
+      id: `a-vencer-${parte}`,
+      secao: "a-vencer",
+      tipo: "ranking",
+      titulo: receber ? "Clientes com mais a vencer" : "Fornecedores com mais a vencer",
+      dataset,
+      largura: "metade",
+      agrupar: parte,
+      parametros: aVencer,
+      metricas: [
+        { chave: "saldo", rotulo: "A vencer", formato: "moeda" },
+        { chave: "titulos", rotulo: "Títulos", formato: "numero" },
+      ],
+      limite: 200,
+      curvaAbc: true,
+    },
+    {
+      id: "a-vencer-portador",
+      secao: "a-vencer",
+      tipo: "barras",
+      titulo: "A vencer por portador (banco)",
+      dataset,
+      largura: "metade",
+      agrupar: "portador",
+      parametros: aVencer,
+      metricas: [{ chave: "saldo", rotulo: "A vencer", formato: "moeda" }],
+      limite: 10,
+      ordenarPorValor: true,
+    },
+  ];
 
   return {
     chave: receber ? "financeiro-contas-receber" : "financeiro-contas-pagar",
     titulo: receber ? "Contas a receber" : "Contas a pagar",
     descricao: receber
-      ? "Títulos a receber em aberto: vencidos, aging, vencimentos futuros, portadores e clientes."
-      : "Títulos a pagar em aberto: vencidos, aging, vencimentos futuros, portadores e fornecedores.",
+      ? "Títulos a receber em aberto: inadimplência por cliente e representante, aging, vencimentos futuros e portadores."
+      : "Títulos a pagar em aberto: vencidos por fornecedor, aging, vencimentos futuros e portadores.",
     area: "Financeiro",
     icone: receber ? "HandCoins" : "Wallet",
     periodo: {
@@ -525,8 +739,13 @@ function painelFinanceiro(lado: "receber" | "pagar"): PainelDefinicao {
       padrao: "todos",
       referencia: "data de vencimento do título",
     },
+    secoes: [
+      { id: "geral", titulo: "Visão geral" },
+      { id: "vencidos", titulo: receber ? "Inadimplência" : "Vencidos" },
+      { id: "a-vencer", titulo: "A vencer" },
+    ],
     destaque: { widget: "indicadores", indicador: "saldo" },
-    widgets,
+    widgets: [...geral, ...inadimplencia, ...futuro],
   };
 }
 

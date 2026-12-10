@@ -1,10 +1,7 @@
-import type { Metadata } from "next";
-
 import { requirePaineisBi } from "@/lib/paineis-bi/autorizacao-paineis";
 import { listarPaineisDoUsuario, listarRecentesDoUsuario } from "@/lib/paineis-bi/paineis";
 import { PaineisVitrinePage } from "@/modules/paineis-bi/components/PaineisVitrinePage";
 
-export const metadata: Metadata = { title: "Painéis BI" };
 export const dynamic = "force-dynamic";
 
 export default async function PaineisPage() {

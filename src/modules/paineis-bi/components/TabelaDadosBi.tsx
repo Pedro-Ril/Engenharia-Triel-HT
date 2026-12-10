@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { FileSearch, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, FileSearch, Search } from "lucide-react";
 
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -23,6 +23,7 @@ import { formatarValor, rotuloComCodigo, rotuloDimensao } from "../utils/formata
 import styles from "./PainelBi.module.css";
 
 const PAGINA = 15;
+const CHAVE_NOME = "__nome";
 
 type FiltroClasse = "todas" | "A" | "B" | "C";
 
@@ -70,6 +71,8 @@ export function TabelaDadosBi({
   const [busca, setBusca] = useState("");
   const [classe, setClasse] = useState<FiltroClasse>("todas");
   const [visiveis, setVisiveis] = useState(PAGINA);
+  /* Ordenação pelo cabeçalho (ex.: clientes por Vencido). null = ordem do ERP (ranking da 1ª métrica). */
+  const [ordem, setOrdem] = useState<{ chave: string; direcao: "asc" | "desc" } | null>(null);
 
   const metricas = compacto ? todasMetricas.slice(0, 1) : todasMetricas;
   const mostrarBarra = curvaAbc && !compacto;
@@ -83,7 +86,7 @@ export function TabelaDadosBi({
 
   const filtradas = useMemo(() => {
     const termo = normalizar(busca.trim());
-    return resultado.linhas
+    const linhas = resultado.linhas
       .map((linha, indice) => ({ linha, posicao: indice + 1 }))
       .filter(({ linha }) => classe === "todas" || linha.classe === classe)
       .filter(({ linha }) =>
@@ -93,7 +96,39 @@ export function TabelaDadosBi({
           return valor && normalizar(`${valor.codigo} ${valor.rotulo}`).includes(termo);
         })
       );
-  }, [resultado, busca, classe, dimensoes]);
+    if (!ordem) return linhas;
+    const fator = ordem.direcao === "asc" ? 1 : -1;
+    return [...linhas].sort((a, b) => {
+      if (ordem.chave === CHAVE_NOME) {
+        const nome = (linha: LinhaDados) => linha.dimensoes[dimensoes[0]]?.rotulo ?? "";
+        return nome(a.linha).localeCompare(nome(b.linha), "pt-BR") * fator;
+      }
+      const valor = (linha: LinhaDados) => linha.metricas[ordem.chave] ?? -Infinity;
+      return (valor(a.linha) - valor(b.linha)) * fator;
+    });
+  }, [resultado, busca, classe, dimensoes, ordem]);
+
+  /* 1º clique: valor do maior para o menor (nome de A a Z); 2º inverte; 3º volta à ordem do ERP. */
+  function alternarOrdem(chave: string) {
+    const inicial = chave === CHAVE_NOME ? "asc" : "desc";
+    setVisiveis(PAGINA);
+    setOrdem((atual) => {
+      if (!atual || atual.chave !== chave) return { chave, direcao: inicial };
+      if (atual.direcao === inicial) return { chave, direcao: inicial === "asc" ? "desc" : "asc" };
+      return null;
+    });
+  }
+
+  function cabecalhoOrdenavel(chave: string, rotulo: string) {
+    const ativa = ordem?.chave === chave;
+    const Icone = !ativa ? ArrowUpDown : ordem.direcao === "asc" ? ArrowUp : ArrowDown;
+    return (
+      <button type="button" className={styles.detalheOrdenar} onClick={() => alternarOrdem(chave)}>
+        {rotulo}
+        <Icone size={13} aria-hidden className={ativa ? undefined : styles.detalheOrdenarInativo} />
+      </button>
+    );
+  }
 
   const contagemClasse = (letra: string) => resultado.linhas.filter((linha) => linha.classe === letra).length;
 
@@ -144,12 +179,21 @@ export function TabelaDadosBi({
           <TableHead>
             <TableRow>
               <TableHeaderCell>#</TableHeaderCell>
-              {dimensoes.map((dim) => (
-                <TableHeaderCell key={dim}>{ROTULOS_DIMENSAO[dim] ?? dim}</TableHeaderCell>
+              {dimensoes.map((dim, indice) => (
+                <TableHeaderCell
+                  key={dim}
+                  aria-sort={indice === 0 && ordem?.chave === CHAVE_NOME ? (ordem.direcao === "asc" ? "ascending" : "descending") : undefined}
+                >
+                  {indice === 0 ? cabecalhoOrdenavel(CHAVE_NOME, ROTULOS_DIMENSAO[dim] ?? dim) : (ROTULOS_DIMENSAO[dim] ?? dim)}
+                </TableHeaderCell>
               ))}
               {metricas.map((metrica) => (
-                <TableHeaderCell key={metrica.chave} align="right">
-                  {metrica.rotulo}
+                <TableHeaderCell
+                  key={metrica.chave}
+                  align="right"
+                  aria-sort={ordem?.chave === metrica.chave ? (ordem.direcao === "asc" ? "ascending" : "descending") : undefined}
+                >
+                  {cabecalhoOrdenavel(metrica.chave, metrica.rotulo)}
                 </TableHeaderCell>
               ))}
               {curvaAbc && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { BarChart3, ChartPie, FileSpreadsheet, FileText, Home, MousePointerClick, RefreshCw, Table2, X } from "lucide-react";
 
 import { Alert } from "@/components/ui/Alert";
@@ -14,6 +14,7 @@ import { IconButton } from "@/components/ui/IconButton";
 import { MultiSelect } from "@/components/ui/MultiSelect";
 import { PageContainer } from "@/components/ui/PageContainer";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { SegmentedTabs } from "@/components/ui/SegmentedTabs";
 import { Stack } from "@/components/ui/Stack";
 import {
   DATASETS_COM_DETALHE,
@@ -155,11 +156,26 @@ export function PainelBiPage({ definicao, ativo, empresasPermitidas }: PainelBiP
 
   const chaveConsulta = filtros ? JSON.stringify({ filtros, token: atualizacao.token }) : null;
 
+  /* Abas do painel: só os widgets da aba aberta (e os sem aba) aparecem, são consultados e exportados. */
+  const [secaoAtiva, setSecaoAtiva] = useState<string | null>(definicao.secoes?.[0]?.id ?? null);
+  const widgetsVisiveis = useMemo(
+    () => definicao.widgets.filter((widget) => !secaoAtiva || !widget.secao || widget.secao === secaoAtiva),
+    [definicao, secaoAtiva]
+  );
+  const tituloSecao = definicao.secoes?.find((secao) => secao.id === secaoAtiva)?.titulo ?? null;
+
+  /* Para não reconsultar uma aba que já tem o dado destes filtros ao voltar para ela. */
+  const estadosRef = useRef(estados);
+  useEffect(() => {
+    estadosRef.current = estados;
+  }, [estados]);
+
   useEffect(() => {
     if (!filtros || !chaveConsulta) return;
 
     const controle = new AbortController();
-    for (const widget of definicao.widgets) {
+    for (const widget of widgetsVisiveis) {
+      if (estadosRef.current[widget.id]?.chave === chaveConsulta) continue;
       buscarDadosWidget(definicao.chave, widget.id, filtros, atualizacao.forcar, controle.signal)
         .then((resposta) => {
           setEstados((atual) => ({
@@ -181,7 +197,7 @@ export function PainelBiPage({ definicao, ativo, empresasPermitidas }: PainelBiP
     }
 
     return () => controle.abort();
-  }, [definicao, filtros, chaveConsulta, atualizacao.forcar]);
+  }, [definicao, widgetsVisiveis, filtros, chaveConsulta, atualizacao.forcar]);
 
   function estadoDe(widget: WidgetDefinicao) {
     const estado = estados[widget.id];
@@ -191,13 +207,13 @@ export function PainelBiPage({ definicao, ativo, empresasPermitidas }: PainelBiP
     return { carregando, dados, erro: carregando ? null : (estado?.erro ?? null) };
   }
 
-  const algumCarregando = definicao.widgets.some((widget) => estadoDe(widget).carregando);
+  const algumCarregando = widgetsVisiveis.some((widget) => estadoDe(widget).carregando);
 
   /* Todos falharam pelo mesmo motivo (ERP fora, rota inexistente): um aviso só, em vez de um por gráfico. */
-  const errosWidgets = definicao.widgets.map((widget) => estadoDe(widget).erro);
+  const errosWidgets = widgetsVisiveis.map((widget) => estadoDe(widget).erro);
   const erroGeral =
     !algumCarregando && errosWidgets.every((erro) => erro !== null && erro === errosWidgets[0]) ? errosWidgets[0] : null;
-  const algumDado = definicao.widgets.some((widget) => estadoDe(widget).dados);
+  const algumDado = widgetsVisiveis.some((widget) => estadoDe(widget).dados);
 
   /* Hora mais antiga entre os dados na tela (o ERP guarda cache de até 10 min). */
   const atualizadoEm = useMemo(() => {
@@ -269,8 +285,13 @@ export function PainelBiPage({ definicao, ativo, empresasPermitidas }: PainelBiP
         : "Tudo em aberto";
 
     return {
-      definicao,
-      dados: Object.fromEntries(definicao.widgets.map((widget) => [widget.id, estadoDe(widget).dados])),
+      /* Exporta a aba aberta: "Contas a receber · Inadimplência". */
+      definicao: {
+        ...definicao,
+        titulo: tituloSecao ? `${definicao.titulo} · ${tituloSecao}` : definicao.titulo,
+        widgets: widgetsVisiveis,
+      },
+      dados: Object.fromEntries(widgetsVisiveis.map((widget) => [widget.id, estadoDe(widget).dados])),
       filtros: filtrosExportados,
       periodoCurto: curto,
     };
@@ -458,6 +479,14 @@ export function PainelBiPage({ definicao, ativo, empresasPermitidas }: PainelBiP
         </Stack>
       </Card>
 
+      {definicao.secoes && definicao.secoes.length > 1 && (
+        <SegmentedTabs<string>
+          itens={definicao.secoes.map((secao) => ({ valor: secao.id, label: secao.titulo }))}
+          ativo={secaoAtiva ?? definicao.secoes[0].id}
+          onSelecionar={setSecaoAtiva}
+        />
+      )}
+
       {erroGeral && (
         <Alert
           variant="danger"
@@ -475,7 +504,7 @@ export function PainelBiPage({ definicao, ativo, empresasPermitidas }: PainelBiP
 
       {/* Com erro geral a grade fica escondida (display:none -- o atributo hidden perderia para o display:grid). */}
       <div className={styles.grade} style={erroGeral ? { display: "none" } : undefined}>
-        {definicao.widgets.map((widget) => {
+        {widgetsVisiveis.map((widget) => {
           const { carregando, dados, erro } = estadoDe(widget);
           const periodoFixo = widget.periodo ? ROTULOS_PERIODO_FIXO[widget.periodo] : null;
           const descricao = [widget.descricao, periodoFixo ? `Período: ${periodoFixo}.` : null].filter(Boolean).join(" ");
@@ -583,6 +612,7 @@ export function PainelBiPage({ definicao, ativo, empresasPermitidas }: PainelBiP
         alvo={alvoDetalhe}
         filtros={filtros}
         descricaoFiltros={alvoDetalhe ? montarExportacao().filtros.map((filtro) => `${filtro.rotulo}: ${filtro.valor}`).join(" · ") : ""}
+        periodoTexto={filtros?.dtInicio && filtros.dtFim ? descreverIntervalo(filtros.dtInicio, filtros.dtFim) : "Tudo em aberto"}
         onClose={() => setAlvoDetalhe(null)}
       />
     </PageContainer>

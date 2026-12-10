@@ -35,7 +35,10 @@ caminho paralelo.
 | Comparar com o ano anterior | `comparar: true` no indicador | Só para fluxo (faturamento, pedidos, devoluções). Saldo (contas a receber/pagar) não tem foto do passado. |
 | Indicador de outro dataset | `dataset` no indicador | Ex.: "% do faturamento" no painel de devoluções. |
 | Meta | `fonte: "meta"` no indicador (com `dataset`/`metrica` do realizado); `meta: true` no gráfico por mês | Meta de faturamento **bruto**, cadastrada em Admin → Painéis BI → Metas. |
-| Indicador calculado | `fonte: "calculo"`, `calculo: { mais, menos }` | Ex.: saldo = a receber - a pagar. |
+| Indicador calculado | `fonte: "calculo"`, `calculo: { mais, menos, tipo }` | `tipo: "diferenca"` (padrão; ex.: saldo = a receber - a pagar) ou `"razao"` (mais ÷ menos × 100, ex.: % vencido). |
+| Contagem de distintos | `fonte: "contagem"`, `contar: "cliente"` | Ex.: clientes com título vencido (com `parametros: { situacao: "vencido" }`). O clique na própria dimensão filtra a contagem. |
+| Abas no painel | `secoes: [{ id, titulo }]` no painel e `secao` em cada widget | Ex.: Visão geral / Inadimplência / A vencer. Filtros e cliques valem para todas; só a aba aberta é consultada e exportada. Use quando o painel passar de ~8 widgets ou tiver perguntas diferentes (saldo x cobrança). |
+| Recorte fixo de um widget | `parametros` no widget (ex.: `{ situacao: "vencido" }`) | Ranking "Clientes com mais vencido" = ranking de clientes com `situacao=vencido`. |
 | Gráfico comparativo | `fontes: [...]` (uma série por dataset) + `metricas` com as mesmas chaves | Junta pela dimensão do eixo (ex.: receber x pagar por mês). |
 | Linha de saldo | `saldo: { rotulo, mais, menos, acumulado }` + métrica `saldo` em `metricas` | Desenhada como linha sobre as colunas. |
 | Filtro "vendas do grupo" | `filtros: { intercompany: true }` no painel | Só faturamento, faturamento líquido e devoluções aceitam; os outros avisam "Não filtrado". Padrão: incluir. |
@@ -101,7 +104,10 @@ A grade tem 12 colunas. `largura` do widget: `inteira` (12), `metade`
    - Em `metade`, entra o modo compacto: só a métrica principal,
      participação e classe.
    - Ponha em `inteira` o ranking que precisa de várias métricas.
-5. **No máximo 6 a 8 widgets por painel.** Se precisar de mais, é outro
+5. **Título da aba do navegador:** as páginas dos painéis não definem
+   `metadata`/`generateMetadata`. A aba fica "Portal Grupo Triel-HT", como
+   no resto do portal.
+6. **No máximo 6 a 8 widgets por painel.** Se precisar de mais, é outro
    painel (ex.: "Faturamento" e "Devoluções" separados).
 
 ## Gráficos: quando usar cada tipo
@@ -128,6 +134,8 @@ Regras que os componentes já garantem (não refaça no painel):
 - **Faixa de vencimento:** fica curta no eixo ("31-60 dias", "+1 ano") e
   completa na tabela.
 - **Pizza:** a legenda mostra o nome e o percentual.
+- **Rankings ordenáveis:** clicar no cabeçalho (nome ou qualquer métrica)
+  ordena. O "#" continua sendo a posição na curva ABC.
 - **Visão em tabela:** todo gráfico tem o botão "Ver como tabela"
   (acessibilidade: duas cores da paleta têm contraste < 3:1).
 - **Espaçamento:** dentro de um widget, elementos irmãos (busca, tabela,
