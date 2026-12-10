@@ -52,7 +52,7 @@ import java.util.concurrent.TimeUnit;
 public class LinkableRefreshModule implements PluginModule {
 
     public static final String KEY = "linkable-refresh";
-    public static final String VERSION = "0.1.0";
+    public static final String VERSION = "0.1.1";
     private static final String ROLE = "ctx::VPLMAdmin.Company Name.Default";
     private static final int OVERLAP_MIN = 30;
 
@@ -84,7 +84,10 @@ public class LinkableRefreshModule implements PluginModule {
 
     @Override
     public List<Release> releases() {
-        return List.of(Release.of("0.1.0", "2026-12-07", "Primeira versão: acha as peças SOLIDWORKS sem linkable ou "
+        return List.of(Release.of("0.1.1", "2026-12-10", "Corrige o pedido ao conversor: as configurações da peça "
+                        + "não entravam no job (lista vazia), e todo job falhava na hora sem ninguém converter. Família "
+                        + "sem configurações agora não gera job."),
+                Release.of("0.1.0", "2026-12-07", "Primeira versão: acha as peças SOLIDWORKS sem linkable ou "
                 + "com o linkable desatualizado (StreamDescriptors do 3DShape) e pede a geração ao conversor pelo "
                 + "mesmo caminho do botão Gerar, uma família CAD por vez e sem afogar a fila. Lista de pendências e "
                 + "totais na página do plugin no Portal (Plugins 3DX > Visualização 3D, aba Pendências); "

@@ -38,7 +38,7 @@ import java.util.concurrent.TimeUnit;
 public class ThumbnailDiscoveryModule implements PluginModule {
 
     public static final String KEY = "thumbnail-discovery";
-    public static final String VERSION = "0.1.5";
+    public static final String VERSION = "0.1.6";
     private static final int OVERLAP_MIN = 30;
 
     private ScheduledExecutorService timer;
@@ -65,7 +65,10 @@ public class ThumbnailDiscoveryModule implements PluginModule {
 
     @Override
     public List<Release> releases() {
-        return List.of(Release.of("0.1.5", "2026-11-29", "Ação \"Gerar miniatura de um item\" pelo Portal: manda a "
+        return List.of(Release.of("0.1.6", "2026-12-10", "Miniatura que não apareceu depois do lote (em geral, "
+                        + "conjunto sem geometria) não é mais falha: a execução do gerador fica concluída, com o item "
+                        + "\"sem miniatura\" no detalhe, e a busca conta o item como já tentado."),
+                Release.of("0.1.5", "2026-11-29", "Ação \"Gerar miniatura de um item\" pelo Portal: manda a "
                         + "última revisão do item para o gerador, mesmo que ele já tenha miniatura (para refazer uma "
                         + "miniatura errada)."),
                 Release.of("0.1.4", "2026-11-29", "Conferência sem ler a tabela de itens (o login dos plugins só "

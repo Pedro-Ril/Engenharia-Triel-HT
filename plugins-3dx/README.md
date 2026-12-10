@@ -74,7 +74,7 @@ Toda mudança em um jar sobe a versão **dele**: a constante `VERSION` do módul
 
 Ao mudar um jar: suba `VERSION` **e** acrescente a linha correspondente em `releases()`/`RELEASES`. Texto com acento, uma ou duas frases, do ponto de vista de quem usa.
 
-Versões atuais: núcleo 1.4.0, título (`duplicate-title`) 6.2.1, revisão (`replace-revision`) 7.3.2 (dev-plm desde 04/12/2026, produção desde 07/12/2026), desenho (`drawing-config-link`) 3.2.1, estado pelo banco (`maturity-state`) 1.3.0, salvamento do conector (`ief-checkin`) 1.3.1, visualização 3D (`linkable-refresh`) 0.1.0 (instalado no dev-plm e em produção em 07/12/2026). Documentação completa: "Documentação Técnica - Plugins e melhorias do 3DEXPERIENCE" (pasta Portal Triel-HT).
+Versões atuais: núcleo 1.4.0, título (`duplicate-title`) 6.2.1, revisão (`replace-revision`) 7.3.2 (dev-plm desde 04/12/2026, produção desde 07/12/2026), desenho (`drawing-config-link`) 3.2.1, estado pelo banco (`maturity-state`) 1.3.0, salvamento do conector (`ief-checkin`) 1.3.1, visualização 3D (`linkable-refresh`) 0.1.1 no dev-plm desde 10/12/2026 (produção na 0.1.0, que criava todo job sem entradas), busca de miniaturas (`thumbnail-discovery`) 0.1.6 no dev-plm desde 10/12/2026 (produção na 0.1.5), agente de miniaturas (`thumbnail-builder`) 0.2.2 em produção (MINIATURAS-PROD, 192.168.0.213) desde 10/12/2026 (teste na 0.2.1). Documentação completa: "Documentação Técnica - Plugins e melhorias do 3DEXPERIENCE" (pasta Portal Triel-HT).
 
 ## Depois de um hotfix ou atualização do 3DEXPERIENCE
 

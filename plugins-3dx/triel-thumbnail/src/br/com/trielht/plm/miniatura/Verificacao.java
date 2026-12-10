@@ -18,7 +18,8 @@ import java.util.List;
  * gerador nas ultimas 24 h (terminadas ha mais de 2 min e ainda sem "conferida" nos parametros) sao conferidas no 3DSpace pela regra
  * da miniatura (PLMDerivedObjRepresentation do item ou do 3DShape):
  * - tem miniatura: ganha o item "miniatura_confirmada";
- * - nao tem: ganha o item "nao_confirmada" e a execucao vira 'falha' (entra no aviso "Falha do plugin").
+ * - nao tem: ganha o item "nao_confirmada" e o resumo diz que a miniatura nao apareceu. A execucao continua
+ *   'concluida' (0.1.6): o caso tipico e o conjunto sem geometria, legitimo; nao vira falha nem aviso de falha.
  */
 final class Verificacao {
 
@@ -97,10 +98,8 @@ final class Verificacao {
                 }
                 if (!has) {
                     try (PreparedStatement st = c.prepareStatement("UPDATE dbo.portal_3dx_plugins_execucoes SET "
-                            + "[status] = 'falha', [total_ok] = 0, [total_falhas] = 1, "
-                            + "[resumo] = N'Lote OK, mas a miniatura não apareceu no 3DSpace', "
-                            + "[erro] = N'Conferência: sem PLMDerivedObjRepresentation do item nem do 3DShape (o lote não "
-                            + "desenhou nada; ex.: conjunto sem geometria)' WHERE [id] = ? AND [status] = 'concluida'")) {
+                            + "[total_ok] = 0, [resumo] = N'Lote OK, mas o 3DSpace ficou sem miniatura (o lote não "
+                            + "desenhou nada; em geral, conjunto sem geometria)' WHERE [id] = ? AND [status] = 'concluida'")) {
                         st.setString(1, p.execId());
                         st.executeUpdate();
                     }
@@ -128,7 +127,8 @@ final class Verificacao {
             st.setString(6, p.revision());
             st.setString(7, p.title());
             st.setString(8, has ? "Conferido no 3DSpace: a miniatura existe"
-                    : "Conferido no 3DSpace: a miniatura não existe");
+                    : "Conferido no 3DSpace: sem miniatura (sem PLMDerivedObjRepresentation do item nem do 3DShape; "
+                            + "em geral, conjunto sem geometria)");
             st.executeUpdate();
         }
     }

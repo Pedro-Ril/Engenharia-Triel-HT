@@ -318,7 +318,8 @@ export interface AlertaPlugin3dx {
 /*
  * O que pede atenção agora, a partir dos dados da visão geral: nó sem contato ou sem ambiente, autoteste com
  * falha, modo em uso diferente do configurado, falhas nas últimas 24 h e job de linkable que o conversor não pegou.
- * Agentes do gerador sem contato há dias são esperados (máquina desligada) e entram como aviso, não erro.
+ * Agentes do gerador sem contato há dias são esperados (máquina desligada) e entram como aviso, não erro. Nó parado
+ * de um ambiente em que o plugin está desligado não gera alerta nenhum.
  */
 export function alertasPlugins(plugins: Plugin3dx[]): AlertaPlugin3dx[] {
   const lista: AlertaPlugin3dx[] = [];
@@ -338,7 +339,8 @@ export function alertasPlugins(plugins: Plugin3dx[]): AlertaPlugin3dx[] {
           texto: `${nome}: ${ondeNo} sem contato desde ${formatarDataHoraCurta(no.ultimoContato)}`,
         });
       }
-      if (no.autoteste === "falha") {
+      // nó parado de um ambiente desligado (ex.: agente de teste desativado): o último autoteste é velho, não alerta
+      if (no.autoteste === "falha" && !(no.atrasado && modoEsperado === "DESLIGADO")) {
         lista.push({ chave: p.chave, nivel: "danger", texto: `${nome}: autoteste falhou em ${ondeNo}` });
       }
       if (no.modoEmUso && no.ambiente && no.modoEmUso !== modoEsperado && !no.atrasado) {

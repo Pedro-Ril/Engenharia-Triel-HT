@@ -76,13 +76,13 @@ final class Discovery {
             if (has) r.comMiniatura++;
             else r.semMiniatura.add(it);
         }
-        // o que o gerador ja tentou nas ultimas 24 h (mesmo item e mesma modificacao) nao volta para a fila;
-        // se ele concluiu e a miniatura nao apareceu, vira "nao confirmada"
+        // o que o gerador ja tentou nas ultimas 24 h (mesmo item e mesma modificacao) nao volta para a fila. Se ele
+        // concluiu e a miniatura nao apareceu, quem registra e a Verificacao (na execucao do gerador, sem falha);
+        // aqui conta so como ja tentado (0.1.6: antes virava "nao confirmada" e deixava a busca 'parcial').
         Map<String, String> tried = triedRecently(r.semMiniatura);
         for (Item it : r.semMiniatura) {
             String st = tried.get(it.dedupKey());
             if (st == null) r.novos.add(it);
-            else if ("concluida".equals(st)) r.naoConfirmados.add(it);
             else r.jaTentados.add(it);
         }
         r.ms = (System.nanoTime() - t0) / 1_000_000;

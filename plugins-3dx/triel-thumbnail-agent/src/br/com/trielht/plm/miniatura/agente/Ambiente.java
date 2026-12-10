@@ -16,25 +16,30 @@ import java.util.stream.Stream;
 /**
  * Conferencia do ambiente desta maquina, no autoteste (a cada sinal de vida) e antes de cada lote.
  *
- * Bloqueia o lote (o agente espera e avisa):
+ * Bloqueia o lote e reprova o autoteste (o agente espera e avisa):
  * - app da SKA ativo NESTA maquina (C:\App\SKA\*\execution.lock desta maquina com o processo vivo): o worker dela
  *   se encerra se vir outro CATBatch (aconteceu em 28/11/2026, 23:13), e os dois gerariam em dobro;
- * - outro CATBatch rodando (licenca e placa de video sao uma so);
  * - sem sessao grafica (o PLMThumbnailBuilder desenha a miniatura; em servico/sessao 0 ele cai);
  * - CATBatchStarter, modelo XML ou pasta de trabalho faltando; menos de 500 MB livres.
+ * So espera, sem reprovar o autoteste (situacao normal, passa sozinha): outro CATBatch rodando (licenca e placa de
+ * video sao uma so; ex.: o agente do outro ambiente na mesma maquina).
  * So avisa: tarefa agendada da SKA habilitada nesta maquina (ela sobe sozinha no proximo logon); sessao RDP;
  * menos de 2 GB livres.
  */
 final class Ambiente {
 
-    /** Resultado: o que impede o lote (vazio = pode rodar) e o que so merece aviso. */
-    record Estado(List<String> bloqueios, List<String> avisos, String sessao) {
+    /**
+     * Resultado: o que impede o lote e e problema (bloqueios), o que so faz o lote esperar (esperas) e o que so merece
+     * aviso. Pode rodar = sem bloqueios e sem esperas.
+     */
+    record Estado(List<String> bloqueios, List<String> esperas, List<String> avisos, String sessao) {
         boolean ok() {
-            return bloqueios.isEmpty();
+            return bloqueios.isEmpty() && esperas.isEmpty();
         }
 
         String resumo() {
             List<String> all = new ArrayList<>(bloqueios);
+            all.addAll(esperas);
             all.addAll(avisos);
             return all.isEmpty() ? null : String.join("; ", all);
         }
@@ -58,6 +63,7 @@ final class Ambiente {
     /** ownBatch = o proprio agente esta com um lote rodando (o CATBatch dele nao conta como "outro"). */
     Estado check(boolean ownBatch) {
         List<String> block = new ArrayList<>();
+        List<String> wait = new ArrayList<>();
         List<String> warn = new ArrayList<>();
 
         if (!Files.isRegularFile(cfg.catBatch())) block.add("CATBatchStarter não encontrado: " + cfg.catBatch());
@@ -84,7 +90,7 @@ final class Ambiente {
         }
 
         String other = ownBatch ? null : otherCatBatch();
-        if (other != null) block.add("Outro CATBatch rodando (" + other + ")");
+        if (other != null) wait.add("Aguardando outro CATBatch terminar (" + other + ")");
 
         String ska = skaActiveHere();
         if (ska != null) block.add("App da SKA ativo nesta máquina (" + ska + "): ele se encerra se vir outro lote");
@@ -98,7 +104,7 @@ final class Ambiente {
         } else if (s != null && s[0].toUpperCase().startsWith("RDP")) {
             warn.add("Rodando numa sessão de área de trabalho remota (" + s[0] + "): se desconectar, o lote pode cair");
         }
-        return new Estado(block, warn, sessao);
+        return new Estado(block, wait, warn, sessao);
     }
 
     private volatile String[] session;

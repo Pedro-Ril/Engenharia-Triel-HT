@@ -93,8 +93,14 @@ final class Geracao {
                 p.objectId = e.getKey();
                 p.objectType = e.getValue();
             }
-            Map<String, String> ids = svc.GetFamilyIds(p.repPid);
+            // GetFamilyIds le from[XCADItem] do MODELO (familia CAD). Na 0.1.0 recebia o 3DShape: a Dassault dava
+            // NullPointerException por dentro, devolvia a lista vazia e o job saia com "inputs":[] (falha na hora).
+            Map<String, String> ids = svc.GetFamilyIds(p.objectId);
             if (ids != null) p.familyObjects.putAll(ids);
+            if (p.familyObjects.isEmpty()) {
+                throw new IllegalStateException("família " + p.objectId + " sem configurações (from[XCADItem] vazio):"
+                        + " o job sairia sem entradas e falharia");
+            }
         }
         return p;
     }

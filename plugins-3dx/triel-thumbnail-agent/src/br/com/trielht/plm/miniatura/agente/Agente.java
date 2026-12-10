@@ -27,8 +27,10 @@ import java.util.stream.Stream;
  */
 public final class Agente {
 
-    static final String VERSION = "0.2.1";
+    static final String VERSION = "0.2.2";
     static final String[][] RELEASES = {
+            {"0.2.2", "2026-12-10", "Outro CATBatch rodando nesta máquina (ex.: o lote do outro ambiente) só faz o "
+                    + "agente esperar: não reprova mais o autoteste nem gera aviso."},
             {"0.2.1", "2026-11-29", "Corrige a conferência da tarefa agendada da SKA nesta máquina (a consulta "
                     + "ao Agendador falhava em silêncio e o aviso nunca aparecia) e o acento no console."},
             {"0.2.0", "2026-11-29", "Confere o ambiente antes de cada lote e no autoteste: app da SKA ativo nesta "
@@ -128,7 +130,7 @@ public final class Agente {
         if (System.currentTimeMillis() < pauseUntil) return 30;
         Ambiente.Estado st = ambiente.check();
         estado = st;
-        if (!st.ok()) {
+        if (!st.bloqueios().isEmpty()) {
             String msg = "Lotes em espera: " + String.join("; ", st.bloqueios());
             // um aviso por hora, ou quando o motivo mudar
             if (!msg.equals(lastEnvMsg) || System.currentTimeMillis() - lastEnvEvent > 3_600_000L) {
@@ -136,6 +138,16 @@ public final class Agente {
                 lastEnvEvent = System.currentTimeMillis();
                 db.event("aviso", msg, null, null);
                 Log.warn(msg);
+            }
+            return 30;
+        }
+        if (!st.esperas().isEmpty()) {
+            // espera normal (ex.: lote do outro ambiente nesta maquina): so no log, uma vez por motivo ou por hora
+            String msg = "Lotes em espera: " + String.join("; ", st.esperas());
+            if (!msg.equals(lastEnvMsg) || System.currentTimeMillis() - lastEnvEvent > 3_600_000L) {
+                lastEnvMsg = msg;
+                lastEnvEvent = System.currentTimeMillis();
+                Log.info(msg);
             }
             return 30;
         }
@@ -244,6 +256,7 @@ public final class Agente {
         if (pauseReason != null && System.currentTimeMillis() < pauseUntil) parts.add("Pausado: " + pauseReason);
         parts.addAll(st.bloqueios());
         boolean ok = parts.isEmpty();
+        parts.addAll(st.esperas()); // espera normal: aparece no detalhe, sem reprovar o autoteste
         parts.addAll(st.avisos());
         parts.add("sessão " + st.sessao());
         return new String[] {ok ? "ok" : "falha", String.join("; ", parts)};
