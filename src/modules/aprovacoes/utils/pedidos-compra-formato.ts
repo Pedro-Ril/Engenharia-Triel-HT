@@ -35,9 +35,20 @@ export function formatarCentroCusto(codigo: string): string {
   return d.length > 4 ? `${d.slice(0, 2)}.${d.slice(2, 4)}.${d.slice(4)}` : codigo;
 }
 
-/* Até `maximo` centros de custo e "+N" para o resto. */
-export function resumirCentrosCusto(centros: string[], maximo = 2): string {
-  const mostrados = centros.slice(0, maximo).map(formatarCentroCusto).join(", ");
+/* A descrição do centro de custo; sem ela, o código formatado. */
+export function nomeCentroCusto(codigo: string, nomes: Record<string, string> = {}): string {
+  return nomes[codigo] ?? formatarCentroCusto(codigo);
+}
+
+/* "90.20.225 · MANUTENÇÃO" (dica da célula e opções do filtro). */
+export function rotuloCentroCustoCompleto(codigo: string, nomes: Record<string, string> = {}): string {
+  const nome = nomes[codigo];
+  return nome ? `${formatarCentroCusto(codigo)} · ${nome}` : formatarCentroCusto(codigo);
+}
+
+/* Até `maximo` centros de custo (pela descrição) e "+N" para o resto. */
+export function resumirCentrosCusto(centros: string[], nomes: Record<string, string> = {}, maximo = 1): string {
+  const mostrados = centros.slice(0, maximo).map((codigo) => nomeCentroCusto(codigo, nomes)).join(", ");
   return centros.length > maximo ? `${mostrados} +${centros.length - maximo}` : mostrados;
 }
 

@@ -209,6 +209,34 @@ export function centrosCustoDosItens(erp: Pick<PedidoCompraErp, "itens">): strin
   return erp.itens.map((item) => item.centroCustoCodigo ?? "").join(",");
 }
 
+/*
+ * Descrição de cada centro de custo dos itens, em JSON ({"9020225": "MANUTENÇÃO"}).
+ * Centro de custo sem descrição no ERP fica de fora (a tela mostra o código).
+ */
+export function centrosCustoNomesDosItens(erp: Pick<PedidoCompraErp, "itens">): string {
+  const nomes: Record<string, string> = {};
+  for (const item of erp.itens) {
+    const codigo = item.centroCustoCodigo;
+    const nome = item.centroCusto?.trim();
+    if (codigo && nome && nome !== codigo) nomes[codigo] = nome.slice(0, 200);
+  }
+  return JSON.stringify(nomes);
+}
+
+/* JSON gravado -> mapa; estragado ou ausente = vazio (a tela cai no código). */
+export function lerCentrosCustoNomes(valor: string | null): Record<string, string> {
+  if (!valor) return {};
+  try {
+    const lido = JSON.parse(valor) as unknown;
+    if (!lido || typeof lido !== "object" || Array.isArray(lido)) return {};
+    return Object.fromEntries(
+      Object.entries(lido as Record<string, unknown>).filter((par): par is [string, string] => typeof par[1] === "string")
+    );
+  } catch {
+    return {};
+  }
+}
+
 /* A primeira entrega entre os itens, em ISO. */
 export function primeiraEntrega(erp: Pick<PedidoCompraErp, "itens">): string | null {
   const datas = erp.itens
@@ -231,7 +259,8 @@ function parametrosDaFoto(request: sql.Request, erp: PedidoCompraErp | null): sq
     .input("quantidadeItens", sql.Int, erp ? erp.itens.length : null)
     .input("condicaoPagamento", sql.NVarChar(120), erp ? (resumirPagamento(erp)?.slice(0, 120) ?? null) : null)
     .input("entregaPrevista", sql.Date, erp ? primeiraEntrega(erp) : null)
-    .input("centrosCustoItens", sql.NVarChar(sql.MAX), erp ? centrosCustoDosItens(erp) : null);
+    .input("centrosCustoItens", sql.NVarChar(sql.MAX), erp ? centrosCustoDosItens(erp) : null)
+    .input("centrosCustoNomes", sql.NVarChar(sql.MAX), erp ? centrosCustoNomesDosItens(erp) : null);
 }
 
 /*
@@ -380,12 +409,12 @@ async function tentarRegistrar(
               ([aprovacao_id], [empresa], [numero_pedido],
                [fornecedor_codigo], [fornecedor_nome], [comprador_nome], [data_emissao], [valor_total],
                [moeda], [situacao_erp], [quantidade_itens], [condicao_pagamento], [entrega_prevista],
-               [centros_custo_itens], [snapshot_em])
+               [centros_custo_itens], [centros_custo_nomes], [snapshot_em])
             OUTPUT CONVERT(VARCHAR(36), INSERTED.[id]) AS [id]
             VALUES (@aprovacaoId, @empresa, @numero,
                @fornecedorCodigo, @fornecedorNome, @compradorNome, @dataEmissao, @valorTotal,
                @moeda, @situacaoErp, @quantidadeItens, @condicaoPagamento, @entregaPrevista,
-               @centrosCustoItens, CASE WHEN @fornecedorNome IS NULL THEN NULL ELSE SYSDATETIME() END);
+               @centrosCustoItens, @centrosCustoNomes, CASE WHEN @fornecedorNome IS NULL THEN NULL ELSE SYSDATETIME() END);
           `);
 
         /*
@@ -715,6 +744,8 @@ export interface PedidoCompraPainel {
   temFoto: boolean;
   /* Código do centro de custo dos itens, sem repetir, na ordem dos itens; null = ainda não sabemos (foto antiga). */
   centrosCusto: string[] | null;
+  /* Descrição de cada centro de custo, pelo código (o que faltar, a tela mostra só o código). */
+  centrosCustoNomes: Record<string, string>;
   /*
    * Sem foto -- ou pendente sem os centros de custo -- e sem tentativa
    * recente: a lista pode consultar o ERP para completar.
@@ -795,6 +826,7 @@ export async function listarPedidosPainel(
       condicao_pagamento: string | null;
       entrega_prevista: string | null;
       centros_custo_itens: string | null;
+      centros_custo_nomes: string | null;
       tem_foto: number;
       pode_completar_foto: number;
       na_minha_vez: number;
@@ -815,9 +847,11 @@ export async function listarPedidosPainel(
         p.[condicao_pagamento],
         CONVERT(VARCHAR(10), p.[entrega_prevista], 23) AS [entrega_prevista],
         p.[centros_custo_itens],
+        p.[centros_custo_nomes],
         CASE WHEN p.[snapshot_em] IS NULL THEN 0 ELSE 1 END AS [tem_foto],
         CASE
-          WHEN (p.[snapshot_em] IS NULL OR (p.[status] = 'pendente' AND p.[centros_custo_itens] IS NULL))
+          WHEN (p.[snapshot_em] IS NULL
+              OR (p.[status] = 'pendente' AND (p.[centros_custo_itens] IS NULL OR p.[centros_custo_nomes] IS NULL)))
             AND (p.[foto_tentativa_em] IS NULL
               OR p.[foto_tentativa_em] < DATEADD(MINUTE, -${MINUTOS_ENTRE_TENTATIVAS_DE_FOTO}, SYSDATETIME()))
           THEN 1 ELSE 0
@@ -886,9 +920,54 @@ export async function listarPedidosPainel(
       linha.centros_custo_itens === null
         ? null
         : [...new Set(linha.centros_custo_itens.split(",").filter(Boolean))],
+    centrosCustoNomes: lerCentrosCustoNomes(linha.centros_custo_nomes),
     podeCompletarFoto: linha.pode_completar_foto === 1,
     naMinhaVez: linha.na_minha_vez === 1,
     nivelAtual: nivelAtualDe(linha),
+  }));
+}
+
+export interface CentroCustoPedidos {
+  codigo: string;
+  /* null = nenhum pedido trouxe a descrição (a tela mostra o código). */
+  descricao: string | null;
+  /* Em quantos pedidos aparece (ajuda a achar os mais comuns). */
+  pedidos: number;
+}
+
+/*
+ * Opções do filtro por centro de custo do painel: os centros de custo
+ * que aparecem nos itens dos pedidos recebidos, com a descrição mais
+ * recente que veio do ERP. Só o que existe nos pedidos -- escolher um
+ * centro de custo sem pedido nenhum só daria lista vazia.
+ */
+export async function listarCentrosCustoPedidos(): Promise<CentroCustoPedidos[]> {
+  const pool = await getSqlServerPool();
+  const result = await pool.request().query<{ codigo: string; descricao: string | null; pedidos: number }>(`
+    WITH [codigos] AS (
+      SELECT DISTINCT p.[id], LTRIM(RTRIM(c.[value])) AS [codigo]
+      FROM dbo.portal_aprovacoes_pedido_compra AS p
+      CROSS APPLY STRING_SPLIT(p.[centros_custo_itens], ',') AS c
+      WHERE p.[centros_custo_itens] IS NOT NULL AND LTRIM(RTRIM(c.[value])) <> ''
+    ),
+    [nomes] AS (
+      SELECT n.[key] AS [codigo], n.[value] AS [descricao],
+             ROW_NUMBER() OVER (PARTITION BY n.[key] ORDER BY p.[criado_em] DESC) AS [ordem]
+      FROM dbo.portal_aprovacoes_pedido_compra AS p
+      CROSS APPLY OPENJSON(p.[centros_custo_nomes]) AS n
+      WHERE p.[centros_custo_nomes] IS NOT NULL AND ISJSON(p.[centros_custo_nomes]) = 1
+    )
+    SELECT c.[codigo], n.[descricao], COUNT(*) AS [pedidos]
+    FROM [codigos] AS c
+    LEFT JOIN [nomes] AS n ON n.[codigo] = c.[codigo] AND n.[ordem] = 1
+    GROUP BY c.[codigo], n.[descricao]
+    ORDER BY c.[codigo];
+  `);
+
+  return result.recordset.map((linha) => ({
+    codigo: linha.codigo,
+    descricao: linha.descricao,
+    pedidos: linha.pedidos,
   }));
 }
 
@@ -932,9 +1011,12 @@ export async function completarFotosFaltantes(
               .request()
               .input("id", sql.UniqueIdentifier, pedido.id)
               .input("centros", sql.NVarChar(sql.MAX), centrosCustoDosItens(erp))
+              .input("nomes", sql.NVarChar(sql.MAX), centrosCustoNomesDosItens(erp))
               .query(`
-                UPDATE dbo.portal_aprovacoes_pedido_compra SET [centros_custo_itens] = @centros
-                WHERE [id] = @id AND [centros_custo_itens] IS NULL;
+                UPDATE dbo.portal_aprovacoes_pedido_compra
+                SET [centros_custo_itens] = COALESCE([centros_custo_itens], @centros),
+                    [centros_custo_nomes] = COALESCE([centros_custo_nomes], @nomes)
+                WHERE [id] = @id AND ([centros_custo_itens] IS NULL OR [centros_custo_nomes] IS NULL);
               `);
             completadosIds.add(pedido.id);
             completados += 1;
@@ -956,6 +1038,7 @@ export async function completarFotosFaltantes(
                   [condicao_pagamento] = @condicaoPagamento,
                   [entrega_prevista] = @entregaPrevista,
                   [centros_custo_itens] = @centrosCustoItens,
+                  [centros_custo_nomes] = @centrosCustoNomes,
                   [snapshot_em] = SYSDATETIME()
               WHERE [id] = @id AND [snapshot_em] IS NULL;
             `);
@@ -987,7 +1070,7 @@ export async function completarFotosFaltantes(
       UPDATE dbo.portal_aprovacoes_pedido_compra
       SET [foto_tentativa_em] = SYSDATETIME()
       WHERE [id] IN (${pendentesDeFoto.map((_, i) => `@t${i}`).join(", ")})
-        AND ([snapshot_em] IS NULL OR [centros_custo_itens] IS NULL);
+        AND ([snapshot_em] IS NULL OR [centros_custo_itens] IS NULL OR [centros_custo_nomes] IS NULL);
     `);
   }
 

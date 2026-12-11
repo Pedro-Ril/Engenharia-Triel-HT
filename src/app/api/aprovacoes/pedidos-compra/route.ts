@@ -49,8 +49,8 @@ async function handleGET(request: Request) {
       status: status && statusValidos.includes(status) ? status : "pendente",
       empresa,
       busca: (parametros.get("busca") ?? "").slice(0, 200),
-      /* "90.02, 90.90" -> ["9002", "9090"]: algum item num desses centros de custo. */
-      centrosCusto: lerPrefixos((parametros.get("centroCusto") ?? "").slice(0, 200)).slice(0, 10),
+      /* Códigos marcados no filtro ("9020225,9030306"): algum item num desses centros de custo. */
+      centrosCusto: lerPrefixos((parametros.get("centroCusto") ?? "").slice(0, 2000)).slice(0, 100),
       dias: lerDias(parametros.get("dias")),
     };
 

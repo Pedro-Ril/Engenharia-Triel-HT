@@ -1,5 +1,6 @@
 import type {
   AprovacaoLote,
+  CentroCustoPedidos,
   DetalheAtualFuncionario,
   DirecionamentoDaVez,
   FuncionarioRh,
@@ -193,18 +194,24 @@ export async function listarPedidosCompraPainel(filtros: {
   status: StatusAprovacao | "todos";
   empresa: string;
   busca: string;
-  /* Prefixos separados por vírgula ("90.02, 90.90"). */
-  centroCusto: string;
+  /* Códigos dos centros de custo marcados no filtro (vazio = todos). */
+  centrosCusto: string[];
   /* Histórico: "7" | "30" | "90" | "365" dias, ou "" = tudo. Ignorado em "Na minha vez". */
   dias: string;
 }): Promise<ApiEnvelope<{ pedidos: PedidoCompraPainel[] }>> {
   const parametros = new URLSearchParams({ status: filtros.status });
   if (filtros.dias) parametros.set("dias", filtros.dias);
   if (filtros.empresa) parametros.set("empresa", filtros.empresa);
-  if (filtros.centroCusto) parametros.set("centroCusto", filtros.centroCusto);
+  if (filtros.centrosCusto.length > 0) parametros.set("centroCusto", filtros.centrosCusto.join(","));
   if (filtros.busca) parametros.set("busca", filtros.busca);
 
   const response = await fetch(`/api/aprovacoes/pedidos-compra?${parametros.toString()}`, { cache: "no-store" });
+  return parseResponse(response);
+}
+
+/* Opções do filtro por centro de custo (os que aparecem nos pedidos recebidos). */
+export async function listarCentrosCustoPedidosCompra(): Promise<ApiEnvelope<CentroCustoPedidos[]>> {
+  const response = await fetch("/api/aprovacoes/pedidos-compra/centros-custo", { cache: "no-store" });
   return parseResponse(response);
 }
 

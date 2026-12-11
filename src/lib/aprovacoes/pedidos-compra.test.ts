@@ -41,9 +41,11 @@ vi.mock("@/lib/database/sql-server", async (importOriginal) => ({
 
 const {
   centrosCustoDosItens,
+  centrosCustoNomesDosItens,
   completarFotosFaltantes,
   conferirNoErp,
   dataIso,
+  lerCentrosCustoNomes,
   lerChavePedido,
   lerDesde,
   lerEnvioPedidos,
@@ -275,6 +277,25 @@ describe("centrosCustoDosItens", () => {
   });
 });
 
+describe("descrições dos centros de custo", () => {
+  const item = (centroCustoCodigo: string | null, centroCusto: string | null) =>
+    ({ centroCustoCodigo, centroCusto }) as PedidoCompraErp["itens"][number];
+
+  it("um nome por código; sem descrição (ou só o código repetido) fica de fora", () => {
+    const json = centrosCustoNomesDosItens({
+      itens: [item("9002204", "MANUTENÇÃO"), item("9002204", "MANUTENÇÃO"), item("9090582", "9090582"), item(null, "X")],
+    });
+    expect(JSON.parse(json)).toEqual({ "9002204": "MANUTENÇÃO" });
+  });
+
+  it("lê o JSON gravado e aguenta valor estragado", () => {
+    expect(lerCentrosCustoNomes('{"9002204":"MANUTENÇÃO","x":1}')).toEqual({ "9002204": "MANUTENÇÃO" });
+    expect(lerCentrosCustoNomes("não é json")).toEqual({});
+    expect(lerCentrosCustoNomes("[1,2]")).toEqual({});
+    expect(lerCentrosCustoNomes(null)).toEqual({});
+  });
+});
+
 describe("conferirNoErp", () => {
   beforeEach(() => {
     consultarPedidoCompraErp.mockReset();
@@ -383,13 +404,13 @@ describe("completarFotosFaltantes", () => {
     await expect(completarFotosFaltantes(pedidos)).resolves.toBe(30);
   });
 
-  it("pedido que já tem foto ganha só os centros de custo (a foto do envio não muda)", async () => {
+  it("pedido que já tem foto ganha só os centros de custo e as descrições (a foto do envio não muda)", async () => {
     consultarPedidoCompraErp.mockImplementation(async (_e: number, n: number) => pedidoErp(n));
 
     await expect(completarFotosFaltantes([{ ...semFoto(1), temFoto: true }])).resolves.toBe(1);
 
     expect(atualizacoesDeFoto()).toHaveLength(0);
-    const centros = consultas.filter((c) => c.sql.includes("SET [centros_custo_itens] = @centros"));
+    const centros = consultas.filter((c) => c.sql.includes("[centros_custo_nomes] = COALESCE([centros_custo_nomes], @nomes)"));
     expect(centros).toHaveLength(1);
   });
 });

@@ -10,6 +10,7 @@ import {
   motivosAtencao,
   ordenarPedidos,
   resumirCentrosCusto,
+  rotuloCentroCustoCompleto,
   resumirTotais,
   somarPedidos,
 } from "./pedidos-compra-formato";
@@ -111,9 +112,17 @@ describe("centro de custo", () => {
     expect(formatarCentroCusto("5500")).toBe("5500");
   });
 
-  it("resume com +N depois do máximo", () => {
+  it("resume pela descrição, com +N depois do máximo; sem descrição, o código", () => {
+    const nomes = { "9002204": "MANUTENÇÃO", "9090582": "RECURSOS HUMANOS" };
+    expect(resumirCentrosCusto(["9002204"], nomes)).toBe("MANUTENÇÃO");
+    expect(resumirCentrosCusto(["9002204", "9090582", "9003301"], nomes)).toBe("MANUTENÇÃO +2");
+    expect(resumirCentrosCusto(["9003301", "9002204"], nomes, 2)).toBe("90.03.301, MANUTENÇÃO");
     expect(resumirCentrosCusto(["9002204"])).toBe("90.02.204");
-    expect(resumirCentrosCusto(["9002204", "9090582", "9003301"])).toBe("90.02.204, 90.90.582 +1");
+  });
+
+  it("rótulo completo junta código e descrição", () => {
+    expect(rotuloCentroCustoCompleto("9002204", { "9002204": "MANUTENÇÃO" })).toBe("90.02.204 · MANUTENÇÃO");
+    expect(rotuloCentroCustoCompleto("9002204")).toBe("90.02.204");
   });
 });
 

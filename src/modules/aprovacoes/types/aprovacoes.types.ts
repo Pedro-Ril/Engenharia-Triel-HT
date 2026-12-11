@@ -112,6 +112,8 @@ export interface PedidoCompraPainel {
   temFoto: boolean;
   /* Código do centro de custo dos itens, sem repetir; null = ainda não sabemos. */
   centrosCusto: string[] | null;
+  /* Descrição de cada centro de custo, pelo código (o que faltar, mostra o código). */
+  centrosCustoNomes: Record<string, string>;
   /* É a vez de quem está vendo decidir (o nível pendente é o dele). */
   naMinhaVez: boolean;
   /* Pendente: em que nível da alçada está. */
@@ -122,6 +124,13 @@ export interface PedidoCompraPainel {
    * último nível. Ausente fora da vez.
    */
   vaiPara?: { proximoNivel: string; pessoa: { id: string; nome: string } | null } | null;
+}
+
+/* Opção do filtro por centro de custo: os que aparecem nos pedidos recebidos. */
+export interface CentroCustoPedidos {
+  codigo: string;
+  descricao: string | null;
+  pedidos: number;
 }
 
 export interface NivelAtual {

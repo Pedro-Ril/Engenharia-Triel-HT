@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, CheckCircle2, FileText, ShoppingCart, Undo2 } from "lucide-react";
+import { AlertTriangle, CheckCircle2, FileText, RotateCw, ShoppingCart, Undo2 } from "lucide-react";
 
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -15,6 +15,7 @@ import { FormGrid } from "@/components/ui/FormGrid";
 import { IconButton } from "@/components/ui/IconButton";
 import { Input } from "@/components/ui/Input";
 import { Loader } from "@/components/ui/Loader";
+import { MultiSelect } from "@/components/ui/MultiSelect";
 import { Pagination } from "@/components/ui/Pagination";
 import { Stack } from "@/components/ui/Stack";
 import { Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "@/components/ui/Table";
@@ -25,9 +26,15 @@ import { statusAprovacaoConfig } from "../constants/approval-status";
 import {
   buscarDirecionamentoPedidosCompra,
   decidirPedidosCompra,
+  listarCentrosCustoPedidosCompra,
   listarPedidosCompraPainel,
 } from "../services/aprovacoes.service";
-import type { DirecionamentoDaVez, PedidoCompraPainel, StatusAprovacao } from "../types/aprovacoes.types";
+import type {
+  CentroCustoPedidos,
+  DirecionamentoDaVez,
+  PedidoCompraPainel,
+  StatusAprovacao,
+} from "../types/aprovacoes.types";
 import {
   agruparPorDestino,
   formatarCentroCusto,
@@ -37,6 +44,7 @@ import {
   ordenarPedidos,
   resumirCentrosCusto,
   resumirTotais,
+  rotuloCentroCustoCompleto,
   somarPedidos,
   type GrupoDestino,
   type OrdemPedidos,
@@ -83,12 +91,26 @@ const CHAVE_FILTROS = "painel-pedidos-compra-filtros";
 interface FiltrosSalvos {
   status: FiltroStatus;
   empresa: string;
-  centroCusto: string;
+  /* Códigos marcados no filtro de centro de custo (vazio = todos). */
+  centrosCusto: string[];
   dias: string;
   ordem: OrdemPedidos;
 }
 
-const FILTROS_PADRAO: FiltrosSalvos = { status: "pendente", empresa: "", centroCusto: "", dias: "30", ordem: "fila" };
+const FILTROS_PADRAO: FiltrosSalvos = { status: "pendente", empresa: "", centrosCusto: [], dias: "30", ordem: "fila" };
+
+/*
+ * Atualização sem recarregar a página: a lista se atualiza sozinha a
+ * cada minuto (só com a aba do navegador visível) e quando a pessoa volta
+ * para a aba -- sem piscar a tela nem desmarcar a seleção.
+ */
+const INTERVALO_ATUALIZACAO_MS = 60_000;
+/* Voltando para a aba: só atualiza se a última atualização tiver mais que isso. */
+const ATUALIZAR_AO_VOLTAR_APOS_MS = 15_000;
+
+function horaCurta(data: Date): string {
+  return data.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+}
 
 /* A aba só monta no navegador (depois de carregar os tipos), então dá para ler o localStorage na criação do estado. */
 function lerFiltrosSalvos(): FiltrosSalvos {
@@ -98,7 +120,10 @@ function lerFiltrosSalvos(): FiltrosSalvos {
     return {
       status: OPCOES_STATUS.some((o) => o.value === salvo.status) ? salvo.status! : FILTROS_PADRAO.status,
       empresa: typeof salvo.empresa === "string" ? salvo.empresa : "",
-      centroCusto: typeof salvo.centroCusto === "string" ? salvo.centroCusto : "",
+      /* O filtro antigo era texto ("90.02, 90.90"): não aproveita, começa com todos. */
+      centrosCusto: Array.isArray(salvo.centrosCusto)
+        ? salvo.centrosCusto.filter((codigo): codigo is string => typeof codigo === "string").slice(0, 100)
+        : [],
       dias: OPCOES_PERIODO.some((o) => o.value === salvo.dias) ? salvo.dias! : FILTROS_PADRAO.dias,
       ordem: OPCOES_ORDEM.some((o) => o.value === salvo.ordem) ? salvo.ordem! : "fila",
     };
@@ -176,15 +201,22 @@ export function PainelPedidosCompra({ onDecidido }: PainelPedidosCompraProps) {
   const [empresa, setEmpresa] = useState(salvos.empresa);
   const [buscaDigitada, setBuscaDigitada] = useState("");
   const [busca, setBusca] = useState("");
-  /* "90.02, 90.90": o pedido entra se tiver algum item num desses centros de custo. */
-  const [centroCustoDigitado, setCentroCustoDigitado] = useState(salvos.centroCusto);
-  const [centroCusto, setCentroCusto] = useState(salvos.centroCusto);
+  /* Códigos marcados: o pedido entra se tiver algum item num desses centros de custo. */
+  const [centrosCusto, setCentrosCusto] = useState<string[]>(salvos.centrosCusto);
+  const [opcoesCentrosCusto, setOpcoesCentrosCusto] = useState<CentroCustoPedidos[]>([]);
   const [dias, setDias] = useState(salvos.dias);
   const [ordem, setOrdem] = useState<OrdemPedidos>(salvos.ordem);
   /* Mostrar só os pedidos que fogem do normal (cancelado/atendido no Focco, sem dados do ERP). */
   const [soAtencao, setSoAtencao] = useState(false);
   const [pagina, setPagina] = useState(1);
-  const [recarga, setRecarga] = useState(0);
+  /*
+   * silenciosa = atualização (automática ou pelo botão): não mostra o
+   * carregando, mantém a página e a seleção. Troca de filtro e decisão
+   * recarregam do zero.
+   */
+  const [recarga, setRecarga] = useState({ vez: 0, silenciosa: false });
+  const [atualizando, setAtualizando] = useState(false);
+  const [atualizadoEm, setAtualizadoEm] = useState<Date | null>(null);
 
   const [selecionados, setSelecionados] = useState<string[]>([]);
   /* Decisão em andamento: os ids e a ação (um pedido só, pelo botão da linha, ou a seleção). */
@@ -207,46 +239,124 @@ export function PainelPedidosCompra({ onDecidido }: PainelPedidosCompraProps) {
   }, [buscaDigitada]);
 
   useEffect(() => {
-    const timer = setTimeout(() => setCentroCusto(centroCustoDigitado.trim()), 400);
-    return () => clearTimeout(timer);
-  }, [centroCustoDigitado]);
-
-  useEffect(() => {
     try {
-      localStorage.setItem(CHAVE_FILTROS, JSON.stringify({ status, empresa, centroCusto, dias, ordem } satisfies FiltrosSalvos));
+      localStorage.setItem(CHAVE_FILTROS, JSON.stringify({ status, empresa, centrosCusto, dias, ordem } satisfies FiltrosSalvos));
     } catch {
       /* Sem localStorage: só não lembra os filtros na próxima vez. */
     }
-  }, [status, empresa, centroCusto, dias, ordem]);
+  }, [status, empresa, centrosCusto, dias, ordem]);
+
+  /* Filtros da última carga: atualização silenciosa só vale se eles não mudaram desde então. */
+  const filtrosCarregados = useRef<string | null>(null);
 
   useEffect(() => {
     let ativo = true;
+    const chaveFiltros = JSON.stringify([status, empresa, busca, centrosCusto, dias]);
+    const silenciosa = recarga.silenciosa && filtrosCarregados.current === chaveFiltros;
+    filtrosCarregados.current = chaveFiltros;
 
-    listarPedidosCompraPainel({ status, empresa, busca, centroCusto, dias }).then((resultado) => {
+    Promise.all([
+      listarPedidosCompraPainel({ status, empresa, busca, centrosCusto, dias }),
+      /* As opções do filtro crescem com os pedidos que chegam: relê junto. */
+      listarCentrosCustoPedidosCompra(),
+    ]).then(([resultado, centros]) => {
       if (!ativo) return;
 
       if (resultado.ok && resultado.data) {
-        setPedidos(resultado.data.pedidos);
+        const novos = resultado.data.pedidos;
+        setPedidos(novos);
         setErro(null);
-      } else {
+        setAtualizadoEm(new Date());
+
+        if (silenciosa) {
+          /* Atualização: fica marcado só o que ainda está na vez do usuário. */
+          const daVez = new Set(novos.filter((pedido) => pedido.naMinhaVez).map((pedido) => pedido.id));
+          setSelecionados((atual) => atual.filter((id) => daVez.has(id)));
+        }
+      } else if (!silenciosa) {
         setErro(resultado.message ?? "Não foi possível carregar os pedidos de compra.");
       }
 
-      /* A seleção não sobrevive a uma troca de filtro: o que estava marcado pode nem estar mais na tela. */
-      setSelecionados([]);
-      setPagina(1);
+      if (centros.ok && centros.data) setOpcoesCentrosCusto(centros.data);
+
+      if (!silenciosa) {
+        /* A seleção não sobrevive a uma troca de filtro: o que estava marcado pode nem estar mais na tela. */
+        setSelecionados([]);
+        setPagina(1);
+      }
       setCarregando(false);
+      setAtualizando(false);
     });
 
     return () => {
       ativo = false;
     };
-  }, [status, empresa, busca, centroCusto, dias, recarga]);
+  }, [status, empresa, busca, centrosCusto, dias, recarga]);
 
   function recarregar() {
     setCarregando(true);
-    setRecarga((atual) => atual + 1);
+    setRecarga((atual) => ({ vez: atual.vez + 1, silenciosa: false }));
   }
+
+  /* Botão "Atualizar" e atualização automática: sem tirar a lista da tela. */
+  function atualizar() {
+    setAtualizando(true);
+    setRecarga((atual) => ({ vez: atual.vez + 1, silenciosa: true }));
+  }
+
+  /*
+   * A cada minuto, e ao voltar para a aba do navegador. Não atualiza com
+   * a confirmação de aprovar/devolver aberta (a lista mudaria por baixo)
+   * nem com a aba escondida.
+   */
+  const decisaoAberta = useRef(false);
+  const ultimaAtualizacao = useRef(0);
+  useEffect(() => {
+    if (atualizadoEm) ultimaAtualizacao.current = atualizadoEm.getTime();
+  }, [atualizadoEm]);
+  useEffect(() => {
+    decisaoAberta.current = decisao !== null;
+  }, [decisao]);
+
+  useEffect(() => {
+    function atualizarSePuder(minimoMs: number) {
+      if (document.hidden || decisaoAberta.current) return;
+      if (Date.now() - ultimaAtualizacao.current < minimoMs) return;
+      setRecarga((atual) => ({ vez: atual.vez + 1, silenciosa: true }));
+    }
+
+    const intervalo = setInterval(() => atualizarSePuder(INTERVALO_ATUALIZACAO_MS - 1000), INTERVALO_ATUALIZACAO_MS);
+    const aoVoltar = () => {
+      if (!document.hidden) atualizarSePuder(ATUALIZAR_AO_VOLTAR_APOS_MS);
+    };
+    document.addEventListener("visibilitychange", aoVoltar);
+
+    return () => {
+      clearInterval(intervalo);
+      document.removeEventListener("visibilitychange", aoVoltar);
+    };
+  }, []);
+
+  /*
+   * Opções do filtro: "90.20.225 · DESCRIÇÃO", com quantos pedidos têm o
+   * centro de custo. Um código marcado que não veio na lista (filtro
+   * lembrado de antes) continua aparecendo, para dar para desmarcar.
+   */
+  const opcoesFiltroCentros = useMemo(() => {
+    const nomes = Object.fromEntries(
+      opcoesCentrosCusto.flatMap((centro) => (centro.descricao ? [[centro.codigo, centro.descricao]] : []))
+    ) as Record<string, string>;
+    const opcoes = opcoesCentrosCusto.map((centro) => ({
+      value: centro.codigo,
+      label: rotuloCentroCustoCompleto(centro.codigo, nomes),
+      texto: `${rotuloCentroCustoCompleto(centro.codigo, nomes)} ${centro.codigo}`,
+      detalhe: centro.pedidos,
+    }));
+    const faltando = centrosCusto
+      .filter((codigo) => !opcoesCentrosCusto.some((centro) => centro.codigo === codigo))
+      .map((codigo) => ({ value: codigo, label: formatarCentroCusto(codigo), texto: codigo, detalhe: 0 }));
+    return [...opcoes, ...faltando];
+  }, [opcoesCentrosCusto, centrosCusto]);
 
   /* Quantos pedem atenção na lista que veio do servidor (antes do filtro "só com atenção"). */
   const comAtencao = useMemo(() => pedidos.filter((pedido) => motivosAtencao(pedido).length > 0).length, [pedidos]);
@@ -422,10 +532,14 @@ export function PainelPedidosCompra({ onDecidido }: PainelPedidosCompraProps) {
         </Field>
 
         <Field label="Centro de custo (algum item)">
-          <Input
-            value={centroCustoDigitado}
-            placeholder="Ex.: 90.02, 90.90"
-            onChange={(evento) => setCentroCustoDigitado(evento.target.value)}
+          <MultiSelect
+            value={centrosCusto}
+            options={opcoesFiltroCentros}
+            onValueChange={setCentrosCusto}
+            placeholder="Todos os centros de custo"
+            resumoMultiplos={(quantidade) => `${quantidade} centros de custo`}
+            buscavel
+            aria-label="Filtrar por centro de custo"
           />
         </Field>
       </FormGrid>
@@ -458,6 +572,18 @@ export function PainelPedidosCompra({ onDecidido }: PainelPedidosCompraProps) {
           </Field>
         )}
       </FormGrid>
+
+      <div className={styles.barraAtualizacao}>
+        {atualizadoEm && (
+          <span className={styles.secundario}>
+            Atualizado às {horaCurta(atualizadoEm)} · atualiza sozinho a cada minuto
+          </span>
+        )}
+        <Button variant="secondary" loading={atualizando} disabled={carregando} onClick={atualizar}>
+          <RotateCw size={15} />
+          Atualizar
+        </Button>
+      </div>
 
       {erro && <Alert variant="danger">{erro}</Alert>}
       {aviso && <Alert variant="success">{aviso}</Alert>}
@@ -520,14 +646,16 @@ export function PainelPedidosCompra({ onDecidido }: PainelPedidosCompraProps) {
         <EmptyState
           icon={<ShoppingCart size={28} />}
           title={
-            busca || centroCusto || soAtencao ? "Nenhum resultado para esse filtro" : "Nenhum pedido de compra nesta situação"
+            busca || centrosCusto.length > 0 || soAtencao
+              ? "Nenhum resultado para esse filtro"
+              : "Nenhum pedido de compra nesta situação"
           }
         />
       ) : (
-        <Table minWidth={980}>
+        <Table minWidth={980} className={styles.tabela}>
           <TableHead>
             <TableRow>
-              <TableHeaderCell align="center">
+              <TableHeaderCell align="center" className={styles.colAjustada}>
                 <Checkbox
                   label=""
                   aria-label="Selecionar todos os da minha vez"
@@ -538,13 +666,17 @@ export function PainelPedidosCompra({ onDecidido }: PainelPedidosCompraProps) {
                   }
                 />
               </TableHeaderCell>
-              <TableHeaderCell>Pedido</TableHeaderCell>
-              <TableHeaderCell>Fornecedor</TableHeaderCell>
-              <TableHeaderCell>Centro de custo</TableHeaderCell>
-              <TableHeaderCell>Emissão</TableHeaderCell>
-              <TableHeaderCell align="right">Valor</TableHeaderCell>
-              <TableHeaderCell>{status === "pendente" ? "Vai para" : "Situação"}</TableHeaderCell>
-              <TableHeaderCell align="center">Ações</TableHeaderCell>
+              <TableHeaderCell className={styles.colAjustada}>Pedido</TableHeaderCell>
+              <TableHeaderCell className={styles.colFornecedor}>Fornecedor</TableHeaderCell>
+              <TableHeaderCell className={styles.colCentroCusto}>Centro de custo</TableHeaderCell>
+              <TableHeaderCell className={styles.colAjustada}>Emissão</TableHeaderCell>
+              <TableHeaderCell align="right" className={styles.colAjustada}>
+                Valor
+              </TableHeaderCell>
+              <TableHeaderCell className={styles.colAjustada}>{status === "pendente" ? "Vai para" : "Situação"}</TableHeaderCell>
+              <TableHeaderCell align="center" className={styles.colAjustada}>
+                Ações
+              </TableHeaderCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -581,24 +713,31 @@ export function PainelPedidosCompra({ onDecidido }: PainelPedidosCompraProps) {
                       )}
                     </span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className={styles.colFornecedor}>
                     <span
                       className={styles.fornecedor}
-                      title={pedido.compradorNome ? `Comprador: ${pedido.compradorNome}` : undefined}
+                      title={[pedido.fornecedorNome, pedido.compradorNome ? `Comprador: ${pedido.compradorNome}` : null]
+                        .filter(Boolean)
+                        .join("\n")}
                     >
                       {pedido.fornecedorNome ?? "Sem dados do ERP"}
                     </span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className={styles.colCentroCusto}>
                     {pedido.centrosCusto && pedido.centrosCusto.length > 0 ? (
-                      <span className={styles.secundario} title={pedido.centrosCusto.map(formatarCentroCusto).join(", ")}>
-                        {resumirCentrosCusto(pedido.centrosCusto)}
+                      <span
+                        className={styles.centroCusto}
+                        title={pedido.centrosCusto
+                          .map((codigo) => rotuloCentroCustoCompleto(codigo, pedido.centrosCustoNomes))
+                          .join("\n")}
+                      >
+                        {resumirCentrosCusto(pedido.centrosCusto, pedido.centrosCustoNomes)}
                       </span>
                     ) : (
                       <span className={styles.secundario}>-</span>
                     )}
                   </TableCell>
-                  <TableCell>{formatarDataCurta(pedido.dataEmissao)}</TableCell>
+                  <TableCell className={styles.colAjustada}>{formatarDataCurta(pedido.dataEmissao)}</TableCell>
                   <TableCell align="right">
                     <strong className={styles.valor}>{formatarValor(pedido.valorTotal, pedido.moeda)}</strong>
                   </TableCell>

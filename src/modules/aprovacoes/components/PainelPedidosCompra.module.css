@@ -68,12 +68,47 @@
   gap: 8px;
 }
 
-.fornecedor {
-  display: inline-block;
-  max-width: 280px;
+/*
+ * Larguras da tabela: as colunas de conteúdo curto (pedido, emissão,
+ * valor, situação, ações) encolhem até o conteúdo; fornecedor e centro de
+ * custo dividem o que sobra (60/40) e cortam com reticências. O
+ * max-width: 0 é o que deixa a célula encolher em vez de esticar a tabela.
+ */
+.tabela .colAjustada {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.tabela .colFornecedor {
+  width: 60%;
+  max-width: 0;
+}
+
+.tabela .colCentroCusto {
+  width: 40%;
+  max-width: 0;
+}
+
+.fornecedor,
+.centroCusto {
+  display: block;
   overflow: hidden;
   text-overflow: ellipsis;
-  vertical-align: bottom;
+  white-space: nowrap;
+}
+
+.centroCusto {
+  color: var(--text-soft);
+  font-size: 12px;
+}
+
+/* Acima da tabela, à direita: quando atualizou e o botão de atualizar. */
+.barraAtualizacao {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
 }
 
 .valor {
