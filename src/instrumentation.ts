@@ -92,6 +92,10 @@ export async function register() {
   /* Plugins 3DX: relatório diário de uso (dia anterior, às 7h) para a lista do evento "relatorio_diario". */
   const { iniciarAgendadorRelatorioPlugins3dx } = await import("@/lib/plugins-3dx/relatorio-diario");
   iniciarAgendadorRelatorioPlugins3dx();
+
+  /* Catracas Topdata: colaboradores do SIA -> catraca e coleta de passagens, no intervalo de cada catraca. */
+  const { iniciarAgendadorCatracas } = await import("@/lib/catracas/scheduler");
+  iniciarAgendadorCatracas();
 }
 
 /*

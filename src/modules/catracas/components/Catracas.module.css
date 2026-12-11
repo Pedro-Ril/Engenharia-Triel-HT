@@ -1,0 +1,48 @@
+.textoSecundario {
+  color: var(--text-muted);
+  font-size: 12px;
+  margin-top: 2px;
+}
+
+.textoErro {
+  color: var(--danger-text);
+  font-size: 12px;
+  margin: 4px 0 0;
+}
+
+.centro {
+  display: flex;
+  justify-content: center;
+}
+
+.numeros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.avisos {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  color: var(--text-soft);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.filtros {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) minmax(180px, 220px) 160px 160px;
+  gap: 12px;
+  align-items: end;
+}
+
+@media (max-width: 900px) {
+  .filtros {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.resumoRodape {
+  color: var(--text-muted);
+  font-size: 12px;
+}

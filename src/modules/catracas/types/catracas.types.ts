@@ -1,0 +1,107 @@
+/* Espelho dos tipos de src/lib/catracas/catracas.ts (sem senha nem hash de digital). */
+
+export interface Catraca {
+  id: string;
+  nome: string;
+  host: string;
+  usuario: string;
+  ativo: boolean;
+  intervaloMinutos: number | null;
+  empresas: string[];
+  numeroSerie: string | null;
+  versaoFirmware: string | null;
+  digitosCartao: number | null;
+  ultimaSincronizacaoEm: string | null;
+  ultimaColetaEm: string | null;
+  ultimoBilheteId: number | null;
+  ultimoErro: string | null;
+  totalPessoas: number;
+  totalComDigital: number;
+  emAndamento: boolean;
+  criadoEm: string;
+  atualizadoEm: string;
+  atualizadoPor: string | null;
+}
+
+export interface InfoCatraca {
+  nomeProduto: string;
+  numeroSerial: string;
+  versaoFirmware: string;
+  moduloBiometrico: boolean;
+  digitosCartao: number;
+}
+
+export interface ResultadoTesteCatraca {
+  sucesso: boolean;
+  mensagem: string;
+  info: InfoCatraca | null;
+}
+
+export interface PessoaCatraca {
+  cartao: string;
+  codEmpresa: string;
+  codFuncionario: number;
+  nome: string;
+  qtdDigitais: number;
+  sincronizadoEm: string;
+}
+
+export type StatusExecucao = "em_andamento" | "sucesso" | "parcial" | "erro" | "cancelado";
+
+export interface ExecucaoCatraca {
+  id: string;
+  catracaId: string;
+  catracaNome: string;
+  iniciadoEm: string;
+  finalizadoEm: string | null;
+  status: StatusExecucao;
+  disparadoPor: string | null;
+  incluidos: number;
+  atualizados: number;
+  removidos: number;
+  digitaisEnviadas: number;
+  passagensColetadas: number;
+  avisos: string[];
+  mensagemErro: string | null;
+  /* Quantas pessoas, quando foi só de pessoas escolhidas; null = completa. */
+  pessoasEscolhidas: number | null;
+}
+
+export interface ResumoExecucao {
+  incluidos: number;
+  atualizados: number;
+  removidos: number;
+  digitaisEnviadas: number;
+  passagensColetadas: number;
+  avisos: string[];
+}
+
+/* Funcionário do SIA na busca para escolher quem sincronizar. */
+export interface FuncionarioSiaCatraca {
+  codEmpresa: string;
+  codFuncionario: number;
+  nome: string;
+  ativo: boolean;
+  cartao: string | null;
+  qtdDigitais: number;
+  naCatraca: boolean;
+}
+
+export interface Passagem {
+  id: number;
+  catracaId: string;
+  catracaNome: string;
+  tipo: number;
+  dataHora: string;
+  cartao: string;
+  codEmpresa: string | null;
+  codFuncionario: number | null;
+  nome: string | null;
+}
+
+export interface PassagensPaginadas {
+  itens: Passagem[];
+  totalRegistros: number;
+  totalPaginas: number;
+  pagina: number;
+}

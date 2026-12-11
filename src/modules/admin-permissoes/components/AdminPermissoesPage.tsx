@@ -7,6 +7,7 @@ import {
   Boxes,
   Building2,
   ChartPie,
+  DoorOpen,
   Download,
   Factory,
   FileSliders,
@@ -84,6 +85,7 @@ import { MonitoramentoPainel } from "./MonitoramentoPainel";
 import { PaineisBiPainel } from "./PaineisBiPainel";
 import { PermissoesPainel } from "./PermissoesPainel";
 import { SemaforoConfigPainel } from "./SemaforoConfigPainel";
+import { CatracasPainel } from "./CatracasPainel";
 import { SetoresModulosPainel } from "./SetoresModulosPainel";
 import { TerminalFabricaPainel } from "./TerminalFabricaPainel";
 import { DesenhoAprovacaoTemplatesPainel } from "./DesenhoAprovacaoTemplatesPainel";
@@ -208,6 +210,11 @@ const GRUPOS_NAVEGACAO: GrupoNavegacaoAdmin[] = [
         valor: "semaforo-config",
         label: "Semáforo",
         icon: <TrafficCone size={16} />,
+      },
+      {
+        valor: "catracas",
+        label: "Catracas",
+        icon: <DoorOpen size={16} />,
       },
       {
         valor: "assinaturas",
@@ -615,6 +622,8 @@ export function AdminPermissoesPage() {
           {secao === "semaforo-config" && (
             <SemaforoConfigPainel onFeedback={mostrarFeedback} />
           )}
+
+          {secao === "catracas" && <CatracasPainel onFeedback={mostrarFeedback} />}
 
           {secao === "assinaturas" && <AssinaturasPainel onFeedback={mostrarFeedback} />}
 
