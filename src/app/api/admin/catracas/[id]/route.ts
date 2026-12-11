@@ -5,7 +5,7 @@ import { ValidationError } from "@/lib/auth/errors";
 import { isObject, optionalBoolean, optionalText } from "@/lib/auth/validation";
 import { atualizarCatraca, buscarCatraca, buscarSenhaCatraca, excluirCatraca } from "@/lib/catracas/catracas";
 import { catracaEmAndamento, testarConexaoCatraca } from "@/lib/catracas/sincronizacao";
-import { erroDeUsuario, lerEmpresas, lerIntervaloMinutos } from "@/lib/catracas/validacao-api";
+import { erroDeUsuario, lerEmpresas, lerIntervaloMinutos, lerIntervaloPassagens } from "@/lib/catracas/validacao-api";
 import { comMetricasApi } from "@/lib/monitoramento/metricas";
 
 export const runtime = "nodejs";
@@ -47,6 +47,8 @@ async function handlePUT(request: Request, context: RouteContext) {
       senha,
       ativo: body.ativo !== undefined ? optionalBoolean(body.ativo, "ativo", true) : undefined,
       intervaloMinutos: body.intervaloMinutos !== undefined ? lerIntervaloMinutos(body.intervaloMinutos) : undefined,
+      intervaloPassagensMinutos:
+        body.intervaloPassagensMinutos !== undefined ? lerIntervaloPassagens(body.intervaloPassagensMinutos) : undefined,
       empresas: body.empresas !== undefined ? lerEmpresas(body.empresas) : undefined,
       atualizadoPor: acesso.usuario.nomeExibicao,
     });

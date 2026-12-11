@@ -5,7 +5,7 @@ import { ValidationError } from "@/lib/auth/errors";
 import { isObject, requiredText } from "@/lib/auth/validation";
 import { criarCatraca, listarCatracas, registrarEstadoCatraca } from "@/lib/catracas/catracas";
 import { testarConexaoCatraca } from "@/lib/catracas/sincronizacao";
-import { erroDeUsuario, lerEmpresas, lerIntervaloMinutos } from "@/lib/catracas/validacao-api";
+import { erroDeUsuario, lerEmpresas, lerIntervaloMinutos, lerIntervaloPassagens } from "@/lib/catracas/validacao-api";
 import { comMetricasApi } from "@/lib/monitoramento/metricas";
 
 export const runtime = "nodejs";
@@ -39,6 +39,7 @@ async function handlePOST(request: Request) {
     const usuario = requiredText(body.usuario, "usuário", 150);
     const senha = requiredText(body.senha, "senha", 300);
     const intervaloMinutos = lerIntervaloMinutos(body.intervaloMinutos);
+    const intervaloPassagensMinutos = lerIntervaloPassagens(body.intervaloPassagensMinutos);
     const empresas = lerEmpresas(body.empresas);
 
     const info = await testarConexaoCatraca(host, usuario, senha);
@@ -49,6 +50,7 @@ async function handlePOST(request: Request) {
       usuario,
       senha,
       intervaloMinutos,
+      intervaloPassagensMinutos,
       empresas,
       atualizadoPor: acesso.usuario.nomeExibicao,
     });

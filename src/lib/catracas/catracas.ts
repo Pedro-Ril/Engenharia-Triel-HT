@@ -16,6 +16,8 @@ export interface Catraca {
   usuario: string;
   ativo: boolean;
   intervaloMinutos: number | null;
+  /* Coleta automática só de passagens; null = só junto com a sincronização ou pelo botão. */
+  intervaloPassagensMinutos: number | null;
   empresas: string[];
   numeroSerie: string | null;
   versaoFirmware: string | null;
@@ -39,6 +41,7 @@ interface CatracaRow {
   usuario: string;
   ativo: boolean;
   intervalo_minutos: number | null;
+  intervalo_passagens_minutos: number | null;
   empresas: string | null;
   numero_serie: string | null;
   versao_firmware: string | null;
@@ -58,7 +61,7 @@ interface CatracaRow {
 const selectCatraca = `
   SELECT
     CONVERT(VARCHAR(36), c.[id]) AS [id],
-    c.[nome], c.[host], c.[usuario], c.[ativo], c.[intervalo_minutos],
+    c.[nome], c.[host], c.[usuario], c.[ativo], c.[intervalo_minutos], c.[intervalo_passagens_minutos],
     (SELECT STRING_AGG(e.[cod_empresa], ',') WITHIN GROUP (ORDER BY e.[cod_empresa])
        FROM dbo.portal_catracas_empresas e WHERE e.[catraca_id] = c.[id]) AS [empresas],
     c.[numero_serie], c.[versao_firmware], c.[digitos_cartao],
@@ -82,6 +85,7 @@ function mapCatraca(row: CatracaRow): Catraca {
     usuario: row.usuario,
     ativo: row.ativo,
     intervaloMinutos: row.intervalo_minutos,
+    intervaloPassagensMinutos: row.intervalo_passagens_minutos,
     empresas: row.empresas ? row.empresas.split(",") : [],
     numeroSerie: row.numero_serie,
     versaoFirmware: row.versao_firmware,
@@ -148,6 +152,14 @@ function validarIntervalo(intervalo: number | null): number | null {
   return intervalo;
 }
 
+function validarIntervaloPassagens(intervalo: number | null): number | null {
+  if (intervalo === null) return null;
+  if (!Number.isInteger(intervalo) || intervalo < 1 || intervalo > 1440) {
+    throw new ValidationError("A coleta automática de passagens deve ser de 1 a 1440 minutos (ou vazio).");
+  }
+  return intervalo;
+}
+
 async function gravarEmpresas(
   transaction: sql.Transaction,
   catracaId: string,
@@ -171,11 +183,13 @@ export async function criarCatraca(params: {
   usuario: string;
   senha: string;
   intervaloMinutos: number | null;
+  intervaloPassagensMinutos: number | null;
   empresas: string[];
   atualizadoPor: string;
 }): Promise<Catraca> {
   const empresas = validarEmpresas(params.empresas);
   const intervalo = validarIntervalo(params.intervaloMinutos);
+  const intervaloPassagens = validarIntervaloPassagens(params.intervaloPassagensMinutos);
 
   const pool = await getSqlServerPool();
   const transaction = new sql.Transaction(pool);
@@ -189,11 +203,12 @@ export async function criarCatraca(params: {
       .input("usuario", sql.NVarChar(150), params.usuario)
       .input("senha", sql.VarBinary(512), criptografarSegredo(params.senha))
       .input("intervalo", sql.Int, intervalo)
+      .input("intervaloPassagens", sql.Int, intervaloPassagens)
       .input("atualizadoPor", sql.NVarChar(150), params.atualizadoPor)
       .query<{ id: string }>(`
-        INSERT INTO dbo.portal_catracas ([nome], [host], [usuario], [senha_cifrada], [intervalo_minutos], [atualizado_por])
+        INSERT INTO dbo.portal_catracas ([nome], [host], [usuario], [senha_cifrada], [intervalo_minutos], [intervalo_passagens_minutos], [atualizado_por])
         OUTPUT CONVERT(VARCHAR(36), INSERTED.[id]) AS [id]
-        VALUES (@nome, @host, @usuario, @senha, @intervalo, @atualizadoPor);
+        VALUES (@nome, @host, @usuario, @senha, @intervalo, @intervaloPassagens, @atualizadoPor);
       `);
     id = result.recordset[0].id;
     await gravarEmpresas(transaction, id, empresas);
@@ -217,6 +232,7 @@ export async function atualizarCatraca(
     senha?: string | null;
     ativo?: boolean;
     intervaloMinutos?: number | null;
+    intervaloPassagensMinutos?: number | null;
     empresas?: string[];
     atualizadoPor: string;
   }
@@ -256,6 +272,10 @@ export async function atualizarCatraca(
     if (params.intervaloMinutos !== undefined) {
       request.input("intervalo", sql.Int, validarIntervalo(params.intervaloMinutos));
       sets.push("[intervalo_minutos] = @intervalo");
+    }
+    if (params.intervaloPassagensMinutos !== undefined) {
+      request.input("intervaloPassagens", sql.Int, validarIntervaloPassagens(params.intervaloPassagensMinutos));
+      sets.push("[intervalo_passagens_minutos] = @intervaloPassagens");
     }
 
     const result = await request.query(`UPDATE dbo.portal_catracas SET ${sets.join(", ")} WHERE [id] = @id;`);
@@ -409,6 +429,9 @@ export async function removerPessoaCatraca(catracaId: string, cartao: string): P
 
 export type StatusExecucao = "em_andamento" | "sucesso" | "parcial" | "erro" | "cancelado";
 
+/* completa = cadastro de todo mundo + passagens; pessoas = só as escolhidas + passagens; passagens = só a coleta. */
+export type TipoExecucao = "completa" | "pessoas" | "passagens";
+
 export interface ExecucaoCatraca {
   id: string;
   catracaId: string;
@@ -425,6 +448,7 @@ export interface ExecucaoCatraca {
   avisos: string[];
   mensagemErro: string | null;
   pessoasEscolhidas: number | null;
+  tipo: TipoExecucao;
 }
 
 export interface ResumoExecucao {
@@ -440,6 +464,7 @@ export interface ResumoExecucao {
 export async function iniciarExecucao(
   catracaId: string,
   disparadoPor: string | null,
+  tipo: TipoExecucao,
   pessoasEscolhidas: number | null = null
 ): Promise<string> {
   const pool = await getSqlServerPool();
@@ -448,10 +473,11 @@ export async function iniciarExecucao(
     .input("catracaId", sql.UniqueIdentifier, catracaId)
     .input("disparadoPor", sql.NVarChar(150), disparadoPor)
     .input("pessoasEscolhidas", sql.Int, pessoasEscolhidas)
+    .input("tipo", sql.NVarChar(20), tipo)
     .query<{ id: string }>(`
-      INSERT INTO dbo.portal_catracas_execucoes ([catraca_id], [status], [disparado_por], [pessoas_escolhidas])
+      INSERT INTO dbo.portal_catracas_execucoes ([catraca_id], [status], [disparado_por], [pessoas_escolhidas], [tipo])
       OUTPUT CONVERT(VARCHAR(36), INSERTED.[id]) AS [id]
-      VALUES (@catracaId, 'em_andamento', @disparadoPor, @pessoasEscolhidas);
+      VALUES (@catracaId, 'em_andamento', @disparadoPor, @pessoasEscolhidas, @tipo);
     `);
   return result.recordset[0].id;
 }
@@ -481,6 +507,32 @@ export async function finalizarExecucao(
         [digitais_enviadas] = @digitais, [passagens_coletadas] = @passagens,
         [avisos] = @avisos, [mensagem_erro] = @erro
       WHERE [id] = @id AND [status] = 'em_andamento';
+    `);
+}
+
+/*
+ * Coleta só de passagens: rápida, então grava a execução já concluída
+ * (sem passar por "em andamento").
+ */
+export async function registrarColetaPassagens(params: {
+  catracaId: string;
+  disparadoPor: string | null;
+  status: "sucesso" | "erro";
+  passagensColetadas: number;
+  mensagemErro: string | null;
+}): Promise<void> {
+  const pool = await getSqlServerPool();
+  await pool
+    .request()
+    .input("catracaId", sql.UniqueIdentifier, params.catracaId)
+    .input("disparadoPor", sql.NVarChar(150), params.disparadoPor)
+    .input("status", sql.NVarChar(20), params.status)
+    .input("passagens", sql.Int, params.passagensColetadas)
+    .input("erro", sql.NVarChar(1000), params.mensagemErro?.slice(0, 1000) ?? null)
+    .query(`
+      INSERT INTO dbo.portal_catracas_execucoes
+        ([catraca_id], [finalizado_em], [status], [disparado_por], [tipo], [passagens_coletadas], [mensagem_erro])
+      VALUES (@catracaId, SYSDATETIME(), @status, @disparadoPor, N'passagens', @passagens, @erro);
     `);
 }
 
@@ -517,6 +569,7 @@ interface ExecucaoRow {
   avisos: string | null;
   mensagem_erro: string | null;
   pessoas_escolhidas: number | null;
+  tipo: TipoExecucao;
 }
 
 export async function listarExecucoes(catracaId: string | null, limite = 50): Promise<ExecucaoCatraca[]> {
@@ -534,7 +587,7 @@ export async function listarExecucoes(catracaId: string | null, limite = 50): Pr
       CONVERT(VARCHAR(33), x.[finalizado_em], 126) AS [finalizado_em],
       x.[status], x.[disparado_por], x.[incluidos], x.[atualizados], x.[removidos],
       x.[digitais_enviadas], x.[passagens_coletadas], x.[avisos], x.[mensagem_erro],
-      x.[pessoas_escolhidas]
+      x.[pessoas_escolhidas], x.[tipo]
     FROM dbo.portal_catracas_execucoes x
     JOIN dbo.portal_catracas c ON c.[id] = x.[catraca_id]
     ${catracaId ? "WHERE x.[catraca_id] = @catracaId" : ""}
@@ -557,6 +610,7 @@ export async function listarExecucoes(catracaId: string | null, limite = 50): Pr
     avisos: row.avisos ? row.avisos.split("\n") : [],
     mensagemErro: row.mensagem_erro,
     pessoasEscolhidas: row.pessoas_escolhidas,
+    tipo: row.tipo,
   }));
 }
 

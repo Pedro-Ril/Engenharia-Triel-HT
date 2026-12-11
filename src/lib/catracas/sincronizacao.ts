@@ -11,6 +11,7 @@ import {
   gravarPessoaCatraca,
   iniciarExecucao,
   listarPessoasCatraca,
+  registrarColetaPassagens,
   registrarEstadoCatraca,
   removerPessoaCatraca,
   type Catraca,
@@ -56,6 +57,8 @@ function chavePessoa(pessoa: PessoaSia): string {
 }
 
 const emAndamento = new Set<string>();
+/* Último erro da coleta automática de passagens, por catraca: catraca fora do ar não enche o histórico. */
+const ultimoErroColeta = new Map<string, string>();
 const cancelamentos = new Set<string>();
 
 class ExecucaoCanceladaError extends Error {
@@ -289,7 +292,12 @@ export async function executarSincronizacao(
   let execucaoId: string | null = null;
 
   try {
-    execucaoId = await iniciarExecucao(catracaId, disparadoPor, escolhidas ? escolhidas.length : null);
+    execucaoId = await iniciarExecucao(
+      catracaId,
+      disparadoPor,
+      escolhidas ? "pessoas" : "completa",
+      escolhidas ? escolhidas.length : null
+    );
     const cliente = await abrirCliente(catraca);
 
     const falhas = await sincronizarCadastro(catraca, cliente, resumo, escolhidas);
@@ -313,6 +321,56 @@ export async function executarSincronizacao(
   } finally {
     emAndamento.delete(catracaId);
     cancelamentos.delete(catracaId);
+  }
+}
+
+/*
+ * Só a coleta de passagens (eventos), sem mexer em cadastro nem digitais.
+ * Pelo botão (disparadoPor) sempre vai para o histórico; a automática
+ * só quando trouxe passagem nova ou quando o erro muda, para não gerar
+ * uma linha por minuto. Não mexe no "último erro" da catraca, que é o da
+ * sincronização de pessoas.
+ */
+export async function coletarSomentePassagens(catracaId: string, disparadoPor: string | null): Promise<number> {
+  if (emAndamento.has(catracaId)) {
+    throw new ValidationError("Já existe uma sincronização em andamento para esta catraca.");
+  }
+
+  const catraca = await buscarCatraca(catracaId);
+  if (!catraca) throw new ValidationError("Catraca não encontrada.");
+
+  emAndamento.add(catracaId);
+  try {
+    const cliente = await abrirCliente(catraca);
+    const inseridas = await coletarPassagens(catraca, cliente);
+    ultimoErroColeta.delete(catracaId);
+
+    if (disparadoPor || inseridas > 0) {
+      await registrarColetaPassagens({
+        catracaId,
+        disparadoPor,
+        status: "sucesso",
+        passagensColetadas: inseridas,
+        mensagemErro: null,
+      });
+    }
+    return inseridas;
+  } catch (error) {
+    const texto = mensagem(error);
+    if (disparadoPor || ultimoErroColeta.get(catracaId) !== texto) {
+      if (!(error instanceof ErroCatraca)) console.error(`Erro na coleta de passagens da catraca ${catraca.nome}:`, error);
+      await registrarColetaPassagens({
+        catracaId,
+        disparadoPor,
+        status: "erro",
+        passagensColetadas: 0,
+        mensagemErro: texto,
+      });
+    }
+    if (!disparadoPor) ultimoErroColeta.set(catracaId, texto);
+    throw error;
+  } finally {
+    emAndamento.delete(catracaId);
   }
 }
 

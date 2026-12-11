@@ -53,7 +53,7 @@ export function CatracasHistorico() {
   return (
     <Card
       title="Histórico de sincronizações"
-      description="Últimas 50 execuções (automáticas e manuais) de todas as catracas."
+      description="Últimas 50 execuções de todas as catracas. Coletas automáticas só de passagens aparecem quando trazem passagem nova ou dão erro."
       actions={
         <IconButton variant="neutral" icon={<RefreshCw size={15} />} label="Atualizar" onClick={carregar} />
       }
@@ -101,19 +101,29 @@ export function CatracasHistorico() {
                       <TableCell>
                         <div className={styles.numeros}>
                           <Badge variant={STATUS[execucao.status].variant}>{STATUS[execucao.status].label}</Badge>
-                          {execucao.pessoasEscolhidas !== null && (
-                            <Badge variant="neutral">Só {execucao.pessoasEscolhidas} pessoa(s)</Badge>
+                          {execucao.tipo === "pessoas" && (
+                            <Badge variant="neutral">Só {execucao.pessoasEscolhidas ?? "algumas"} pessoa(s)</Badge>
                           )}
+                          {execucao.tipo === "passagens" && <Badge variant="neutral">Só passagens</Badge>}
                         </div>
                         {execucao.avisos.length > 0 && (
                           <div className={styles.textoSecundario}>{execucao.avisos.length} aviso(s)</div>
                         )}
                       </TableCell>
-                      <TableCell>
-                        +{execucao.incluidos} · ~{execucao.atualizados} · −{execucao.removidos}
-                        <div className={styles.textoSecundario}>incluídos · atualizados · removidos</div>
-                      </TableCell>
-                      <TableCell align="center">{execucao.digitaisEnviadas}</TableCell>
+                      {execucao.tipo === "passagens" ? (
+                        <>
+                          <TableCell>—</TableCell>
+                          <TableCell align="center">—</TableCell>
+                        </>
+                      ) : (
+                        <>
+                          <TableCell>
+                            +{execucao.incluidos} · ~{execucao.atualizados} · −{execucao.removidos}
+                            <div className={styles.textoSecundario}>incluídos · atualizados · removidos</div>
+                          </TableCell>
+                          <TableCell align="center">{execucao.digitaisEnviadas}</TableCell>
+                        </>
+                      )}
                       <TableCell align="center">{execucao.passagensColetadas}</TableCell>
                       <TableCell>{duracao(execucao)}</TableCell>
                       <TableCell>{execucao.disparadoPor ?? "Automática"}</TableCell>

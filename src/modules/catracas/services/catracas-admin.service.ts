@@ -38,6 +38,7 @@ export interface DadosCatraca {
   usuario: string;
   senha: string | null;
   intervaloMinutos: number | null;
+  intervaloPassagensMinutos: number | null;
   empresas: string[];
 }
 
@@ -88,6 +89,11 @@ export async function sincronizarPessoasCatracaAdmin(
   pessoas: { codEmpresa: string; codFuncionario: number; nome: string }[]
 ): Promise<ApiEnvelope<ResumoExecucao>> {
   return parseResponse(await enviarJson(`/api/admin/catracas/${id}/sincronizar`, "POST", { pessoas }));
+}
+
+/* Só as passagens (eventos), sem mexer em pessoas. */
+export async function coletarPassagensCatracaAdmin(id: string): Promise<ApiEnvelope<{ novas: number }>> {
+  return parseResponse(await enviarJson(`/api/admin/catracas/${id}/coletar-passagens`, "POST"));
 }
 
 export async function cancelarSincronizacaoCatracaAdmin(id: string): Promise<ApiEnvelope<void>> {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { DoorOpen, Pencil, Plus, RefreshCw, Square, Trash2, UserCheck, Users } from "lucide-react";
+import { Download, DoorOpen, Pencil, Plus, RefreshCw, Square, Trash2, UserCheck, Users } from "lucide-react";
 
 import { Alert } from "@/components/ui/Alert";
 import { Badge } from "@/components/ui/Badge";
@@ -26,6 +26,7 @@ import type { FeedbackHandler } from "@/modules/admin-permissoes/types/toast.typ
 import {
   atualizarCatracaAdmin,
   cancelarSincronizacaoCatracaAdmin,
+  coletarPassagensCatracaAdmin,
   criarCatracaAdmin,
   excluirCatracaAdmin,
   listarCatracasAdmin,
@@ -43,7 +44,15 @@ interface CatracasCadastroProps {
 }
 
 function formInicial() {
-  return { nome: "", host: "", usuario: "", senha: "", intervalo: "60", empresas: [] as string[] };
+  return {
+    nome: "",
+    host: "",
+    usuario: "",
+    senha: "",
+    intervalo: "60",
+    intervaloPassagens: "5",
+    empresas: [] as string[],
+  };
 }
 
 function formatarData(valor: string | null): string {
@@ -66,6 +75,7 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
   const [excluindo, setExcluindo] = useState<Catraca | null>(null);
   const [sincronizando, setSincronizando] = useState<Catraca | null>(null);
   const [acaoId, setAcaoId] = useState<string | null>(null);
+  const [coletandoId, setColetandoId] = useState<string | null>(null);
 
   const [pessoasDe, setPessoasDe] = useState<Catraca | null>(null);
   const [escolherPessoasDe, setEscolherPessoasDe] = useState<Catraca | null>(null);
@@ -108,6 +118,7 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
       usuario: catraca.usuario,
       senha: "",
       intervalo: catraca.intervaloMinutos ? String(catraca.intervaloMinutos) : "",
+      intervaloPassagens: catraca.intervaloPassagensMinutos ? String(catraca.intervaloPassagensMinutos) : "",
       empresas: catraca.empresas,
     });
     setTeste(null);
@@ -154,6 +165,7 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
         usuario: form.usuario,
         senha: form.senha.trim() || null,
         intervaloMinutos: intervalo,
+        intervaloPassagensMinutos: form.intervaloPassagens.trim() ? Number(form.intervaloPassagens) : null,
         empresas: form.empresas,
       };
       const resposta = editando ? await atualizarCatracaAdmin(editando.id, dados) : await criarCatracaAdmin(dados);
@@ -194,6 +206,21 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
       }
     } finally {
       setAcaoId(null);
+    }
+  }
+
+  async function coletarPassagens(catraca: Catraca) {
+    setColetandoId(catraca.id);
+    try {
+      const resposta = await coletarPassagensCatracaAdmin(catraca.id);
+      if (resposta.ok) {
+        onFeedback("success", "Passagens coletadas", `"${catraca.nome}": ${resposta.message ?? ""}`);
+        await carregar();
+      } else {
+        onFeedback("danger", "Não foi possível coletar", resposta.message ?? "Tente novamente.");
+      }
+    } finally {
+      setColetandoId(null);
     }
   }
 
@@ -279,7 +306,14 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
                     <TableCell>
                       {catraca.empresas.map(nomeEmpresa).join(", ")}
                       <div className={styles.textoSecundario}>
-                        {catraca.intervaloMinutos ? `Automática a cada ${catraca.intervaloMinutos} min` : "Só manual"}
+                        Pessoas: {catraca.intervaloMinutos ? `a cada ${catraca.intervaloMinutos} min` : "só manual"}
+                        {" · "}
+                        Passagens:{" "}
+                        {catraca.intervaloPassagensMinutos
+                          ? `a cada ${catraca.intervaloPassagensMinutos} min`
+                          : catraca.intervaloMinutos
+                            ? "junto com as pessoas"
+                            : "só manual"}
                       </div>
                     </TableCell>
                     <TableCell>
@@ -298,7 +332,8 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
                       ) : (
                         <Badge variant="neutral">Nunca</Badge>
                       )}
-                      <div className={styles.textoSecundario}>{formatarData(catraca.ultimaSincronizacaoEm)}</div>
+                      <div className={styles.textoSecundario}>Pessoas: {formatarData(catraca.ultimaSincronizacaoEm)}</div>
+                      <div className={styles.textoSecundario}>Passagens: {formatarData(catraca.ultimaColetaEm)}</div>
                       {catraca.ultimoErro && <p className={styles.textoErro}>{catraca.ultimoErro}</p>}
                     </TableCell>
                     <TableCell align="center">
@@ -332,6 +367,15 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
                             onClick={() => setSincronizando(catraca)}
                           />
                         )}
+                        <IconButton
+                          size="small"
+                          variant="neutral"
+                          icon={<Download size={13} />}
+                          label="Coletar só as passagens agora"
+                          disabled={catraca.emAndamento}
+                          loading={coletandoId === catraca.id}
+                          onClick={() => coletarPassagens(catraca)}
+                        />
                         <IconButton
                           size="small"
                           variant="neutral"
@@ -418,22 +462,29 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
             </Field>
           </FormGrid>
 
+          <Field label="Empresas" hint="colaboradores ativos destas empresas vão para a catraca">
+            <MultiSelect
+              value={form.empresas}
+              options={empresas.map((empresa) => ({
+                value: empresa.codigo,
+                label: `${empresa.codigo} · ${empresa.nome}`,
+              }))}
+              onValueChange={(valor) => setForm((atual) => ({ ...atual, empresas: valor }))}
+              placeholder="Escolha as empresas"
+            />
+          </Field>
+
           <FormGrid columns={2}>
-            <Field label="Empresas" hint="colaboradores ativos destas empresas vão para a catraca">
-              <MultiSelect
-                value={form.empresas}
-                options={empresas.map((empresa) => ({
-                  value: empresa.codigo,
-                  label: `${empresa.codigo} · ${empresa.nome}`,
-                }))}
-                onValueChange={(valor) => setForm((atual) => ({ ...atual, empresas: valor }))}
-                placeholder="Escolha as empresas"
-              />
-            </Field>
-            <Field label="Sincronizar a cada (min)" hint="de 5 a 1440; em branco = só pelo botão">
+            <Field label="Sincronizar pessoas a cada (min)" hint="5 a 1440, também coleta as passagens; vazio = só pelo botão">
               <NumberInput
                 value={form.intervalo}
                 onChange={(event) => setForm((atual) => ({ ...atual, intervalo: event.target.value }))}
+              />
+            </Field>
+            <Field label="Coletar passagens a cada (min)" hint="1 a 1440, só os eventos; vazio = junto com as pessoas">
+              <NumberInput
+                value={form.intervaloPassagens}
+                onChange={(event) => setForm((atual) => ({ ...atual, intervaloPassagens: event.target.value }))}
               />
             </Field>
           </FormGrid>

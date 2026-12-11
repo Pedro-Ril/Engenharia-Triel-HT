@@ -222,12 +222,22 @@ export async function buscarFuncionariosSia(codigosEmpresa: string[], termo: str
 function montarColaboradores(cartoes: CartaoRow[], digitais: DigitalRow[]): LeituraSia {
   const avisos: string[] = [];
 
+  /*
+   * Parte do SIA tem a MESMA digital gravada nos dois dedos (dedo 1 e 2
+   * idênticos byte a byte). A catraca descarta o repetido e guarda só um,
+   * e a conferência depois do envio falhava: manda cada template uma vez.
+   */
   const digitaisPorPessoa = new Map<string, Buffer[]>();
+  const comRepetida = new Set<string>();
   for (const linha of digitais) {
     const chave = `${linha.FXD_CODEMP}-${linha.FXD_CODFUN}`;
     const lista = digitaisPorPessoa.get(chave) ?? [];
     const template = templateDeHexSia(linha.HEX);
-    if (template && lista.length < MAX_DIGITAIS_POR_CARTAO) lista.push(template);
+    if (template && lista.some((existente) => existente.equals(template))) {
+      comRepetida.add(chave);
+    } else if (template && lista.length < MAX_DIGITAIS_POR_CARTAO) {
+      lista.push(template);
+    }
     digitaisPorPessoa.set(chave, lista);
   }
 
@@ -263,6 +273,15 @@ function montarColaboradores(cartoes: CartaoRow[], digitais: DigitalRow[]): Leit
       cartao,
       digitais: digitaisPorPessoa.get(chave) ?? [],
     });
+  }
+
+  const repetidas = [...porCartao.values()].filter((colaborador) =>
+    comRepetida.has(`${colaborador.codEmpresa}-${colaborador.codFuncionario}`)
+  ).length;
+  if (repetidas > 0) {
+    avisos.push(
+      `${repetidas} pessoa(s) têm a mesma digital cadastrada nos dois dedos no SIA; foi enviado um dedo só (recadastrar o 2º dedo no ponto resolve).`
+    );
   }
 
   return { colaboradores: [...porCartao.values()], avisos };

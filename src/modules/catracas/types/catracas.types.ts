@@ -7,6 +7,8 @@ export interface Catraca {
   usuario: string;
   ativo: boolean;
   intervaloMinutos: number | null;
+  /* Coleta automática só de passagens; null = só junto com a sincronização ou pelo botão. */
+  intervaloPassagensMinutos: number | null;
   empresas: string[];
   numeroSerie: string | null;
   versaoFirmware: string | null;
@@ -46,6 +48,9 @@ export interface PessoaCatraca {
   sincronizadoEm: string;
 }
 
+/* completa = cadastro de todo mundo + passagens; pessoas = só as escolhidas + passagens; passagens = só a coleta. */
+export type TipoExecucao = "completa" | "pessoas" | "passagens";
+
 export type StatusExecucao = "em_andamento" | "sucesso" | "parcial" | "erro" | "cancelado";
 
 export interface ExecucaoCatraca {
@@ -65,6 +70,7 @@ export interface ExecucaoCatraca {
   mensagemErro: string | null;
   /* Quantas pessoas, quando foi só de pessoas escolhidas; null = completa. */
   pessoasEscolhidas: number | null;
+  tipo: TipoExecucao;
 }
 
 export interface ResumoExecucao {
