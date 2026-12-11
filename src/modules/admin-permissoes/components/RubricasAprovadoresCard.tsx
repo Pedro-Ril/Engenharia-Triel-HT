@@ -92,7 +92,7 @@ export function RubricasAprovadoresCard({ onFeedback, onAlterado }: RubricasApro
     try {
       const resultado = await removerRubrica(removendo.usuarioId);
       if (resultado.ok) {
-        onFeedback("success", "Rubrica removida", `Os PDFs passam a mostrar só o nome de ${removendo.nome}.`);
+        onFeedback("success", "Rubrica removida", `Os PDFs passam a mostrar "Aprovado digitalmente" para ${removendo.nome}.`);
         setRemovendo(null);
         setRecarga((n) => n + 1);
         onAlterado();
@@ -107,13 +107,13 @@ export function RubricasAprovadoresCard({ onFeedback, onAlterado }: RubricasApro
   return (
     <Card
       title="Rubricas dos aprovadores"
-      description="Estampadas no rodapé do PDF do pedido de compra, no nível que cada pessoa aprovou. PNG de até 512 KB, de preferência com fundo transparente."
+      description="Estampadas no rodapé do PDF do pedido de compra, no nível que cada pessoa aprovou. Pode ser uma foto da assinatura em papel branco (PNG ou JPG, até 8 MB): o Portal tira o fundo e recorta rente ao traço. A prévia mostra como vai sair no PDF."
     >
       <Stack gap={16}>
         <input
           ref={seletor}
           type="file"
-          accept="image/png"
+          accept="image/png,image/jpeg"
           className={styles.seletor}
           onChange={(evento) => void handleArquivo(evento.target.files?.[0])}
         />
@@ -174,7 +174,7 @@ export function RubricasAprovadoresCard({ onFeedback, onAlterado }: RubricasApro
                           onClick={() => escolherArquivo(pessoa)}
                         >
                           <Upload size={15} />
-                          {pessoa.temRubrica ? "Trocar" : "Enviar PNG"}
+                          {pessoa.temRubrica ? "Trocar" : "Enviar"}
                         </Button>
                         {pessoa.temRubrica && (
                           <IconButton
@@ -200,7 +200,7 @@ export function RubricasAprovadoresCard({ onFeedback, onAlterado }: RubricasApro
         variant="danger"
         message={
           removendo
-            ? `Os PDFs dos pedidos que ${removendo.nome} aprovou passam a mostrar só o nome, o nível e a data, sem a rubrica.`
+            ? `Os PDFs dos pedidos que ${removendo.nome} aprovou passam a mostrar "Aprovado digitalmente" no lugar da rubrica, com o nome, o nível e a data.`
             : ""
         }
         confirmLabel="Remover"

@@ -42,7 +42,7 @@ async function handleGET(_request: Request, context: RouteContext) {
 
 export const GET = comMetricasApi("admin/aprovacoes/rubricas/[usuarioId]", handleGET);
 
-/* Envia ou troca a rubrica (multipart, campo "arquivo", PNG). */
+/* Envia ou troca a rubrica (multipart, campo "arquivo", PNG ou JPG; é tratada antes de gravar). */
 async function handlePUT(request: Request, context: RouteContext) {
   const acesso = await requireAdminApi();
   if (acesso.negado) return acesso.negado;
@@ -50,10 +50,10 @@ async function handlePUT(request: Request, context: RouteContext) {
   try {
     const usuarioId = await lerUsuarioId(context);
     const arquivo = (await request.formData()).get("arquivo");
-    if (!(arquivo instanceof File)) throw new ValidationError('Envie a rubrica em PNG no campo "arquivo".');
+    if (!(arquivo instanceof File)) throw new ValidationError('Envie a rubrica (PNG ou JPG) no campo "arquivo".');
     /* Recusa pelo tamanho antes de ler o arquivo para a memória. */
     if (arquivo.size > TAMANHO_MAXIMO_RUBRICA) {
-      throw new ValidationError(`A rubrica pode ter no máximo ${TAMANHO_MAXIMO_RUBRICA / 1024} KB.`);
+      throw new ValidationError(`A rubrica pode ter no máximo ${TAMANHO_MAXIMO_RUBRICA / 1024 / 1024} MB.`);
     }
 
     await salvarRubrica(usuarioId, new Uint8Array(await arquivo.arrayBuffer()), acesso.usuario);

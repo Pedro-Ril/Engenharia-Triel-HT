@@ -33,6 +33,20 @@ interface LinhaAssinatura {
 const COR_TEXTO = rgb(0, 0, 0);
 const COR_SUAVE = rgb(0.3, 0.3, 0.3);
 
+/*
+ * Medidas do rodapé do pedido do Suprimentos, relativas à linha de base
+ * do texto "Ass:" (conferidas em PDFs reais de dez/2026): o traço do
+ * "Ass:" fica 0,8 pt abaixo dela, e uma linha grossa atravessa a página de
+ * 7,8 a 9,2 pt abaixo, de x=6 a x=568. A rubrica vai em cima do traço,
+ * como uma assinatura; nome, nível e data vão abaixo da linha grossa --
+ * antes iam em cima dela e o nome saía riscado.
+ */
+const ALTURA_RUBRICA = 28;
+const NOME_ABAIXO_DA_LINHA = 17;
+const DETALHE_ABAIXO_DA_LINHA = 25;
+const RODAPE_ABAIXO_DA_LINHA = 34;
+const FIM_LINHA_GROSSA = 568;
+
 /* Página e altura do "Ass:" -- o último do documento, se houver mais de um. */
 async function localizarLinhaAssinatura(bytes: Uint8Array): Promise<LinhaAssinatura | null> {
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
@@ -64,17 +78,27 @@ function desenharBloco(
   bloco: { x: number; yLinha: number; largura: number },
   aprovacao: AprovacaoCarimbo,
   imagem: PDFImage | null,
-  fontes: { normal: PDFFont; negrito: PDFFont }
+  fontes: { normal: PDFFont; negrito: PDFFont; italico: PDFFont }
 ) {
   if (imagem) {
-    const altura = 30;
-    const largura = Math.min((imagem.width / imagem.height) * altura, bloco.largura);
+    const largura = Math.min((imagem.width / imagem.height) * ALTURA_RUBRICA, bloco.largura);
     const alturaFinal = (largura / imagem.width) * imagem.height;
     pagina.drawImage(imagem, {
       x: bloco.x + (bloco.largura - largura) / 2,
       y: bloco.yLinha + 1,
       width: largura,
       height: alturaFinal,
+    });
+  } else {
+    /* Sem rubrica cadastrada: o espaço da assinatura não fica vazio. */
+    const texto = "Aprovado digitalmente";
+    const tamanho = 8;
+    pagina.drawText(texto, {
+      x: bloco.x + Math.max((bloco.largura - fontes.italico.widthOfTextAtSize(texto, tamanho)) / 2, 0),
+      y: bloco.yLinha + 5,
+      size: tamanho,
+      font: fontes.italico,
+      color: COR_SUAVE,
     });
   }
 
@@ -93,16 +117,16 @@ function desenharBloco(
     return resultado;
   };
 
-  pagina.drawText(caber(aprovacao.nome, fontes.negrito, 7), {
+  pagina.drawText(caber(aprovacao.nome, fontes.negrito, 8), {
     x: bloco.x,
-    y: bloco.yLinha - 9,
-    size: 7,
+    y: bloco.yLinha - NOME_ABAIXO_DA_LINHA,
+    size: 8,
     font: fontes.negrito,
     color: COR_TEXTO,
   });
   pagina.drawText(
-    caber(`Nível ${aprovacao.nivelOrdem} · ${aprovacao.nivelNome} · ${formatarDataHoraCarimbo(aprovacao.decididoEm)}`, fontes.normal, 6),
-    { x: bloco.x, y: bloco.yLinha - 17, size: 6, font: fontes.normal, color: COR_SUAVE }
+    caber(`Nível ${aprovacao.nivelOrdem} · ${aprovacao.nivelNome} · ${formatarDataHoraCarimbo(aprovacao.decididoEm)}`, fontes.normal, 6.5),
+    { x: bloco.x, y: bloco.yLinha - DETALHE_ABAIXO_DA_LINHA, size: 6.5, font: fontes.normal, color: COR_SUAVE }
   );
 }
 
@@ -117,6 +141,7 @@ export async function carimbarAprovacoes(
   const fontes = {
     normal: await pdf.embedFont(StandardFonts.Helvetica),
     negrito: await pdf.embedFont(StandardFonts.HelveticaBold),
+    italico: await pdf.embedFont(StandardFonts.HelveticaOblique),
   };
   const imagens = await Promise.all(
     aprovacoes.map((aprovacao) => (aprovacao.rubrica ? pdf.embedPng(aprovacao.rubrica).catch(() => null) : null))
@@ -129,18 +154,24 @@ export async function carimbarAprovacoes(
   const primeira = pdf.getPage(0);
   const { width: larguraPagina, height: alturaPagina } = primeira.getSize();
 
-  /* No rodapé: à direita do "Ass:", da metade da página até a margem. */
-  const noRodape = linha ? planejarBlocos(ordenadas.length, { xInicio: larguraPagina / 2, xFim: larguraPagina - 10 }) : null;
+  /* No rodapé: à direita do "Ass:", da metade da página até o fim da linha grossa. */
+  const noRodape = linha
+    ? planejarBlocos(ordenadas.length, {
+        xInicio: larguraPagina / 2,
+        xFim: Math.min(FIM_LINHA_GROSSA, larguraPagina - 10),
+      })
+    : null;
 
   if (linha && noRodape) {
     const pagina = pdf.getPage(linha.paginaIndice);
-    const yLinha = linha.y - 2;
+    /* Na altura do traço do "Ass:" (0,8 pt abaixo do texto). */
+    const yLinha = linha.y - 1;
     noRodape.forEach((bloco, i) =>
       desenharBloco(pagina, { ...bloco, yLinha }, ordenadas[i].aprovacao, ordenadas[i].imagem, fontes)
     );
     pagina.drawText(textoParaWinAnsi(rodape), {
       x: noRodape[0].x,
-      y: yLinha - 27,
+      y: yLinha - RODAPE_ABAIXO_DA_LINHA,
       size: 6,
       font: fontes.normal,
       color: COR_SUAVE,

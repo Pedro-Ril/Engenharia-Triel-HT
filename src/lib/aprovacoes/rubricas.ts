@@ -3,16 +3,18 @@ import "server-only";
 import { ValidationError } from "@/lib/auth/errors";
 import { getSqlServerPool, sql } from "@/lib/database/sql-server";
 
-import { lerDimensoesPng } from "./rubricas-png";
+import { tratarRubrica } from "./rubricas-tratamento";
+
+export { TAMANHO_MAXIMO_RUBRICA } from "./rubricas-tratamento";
 
 /*
  * Rubricas dos aprovadores (Administração → Diretoria → Alçadas): um
- * PNG por pessoa, guardado no banco. Entra no rodapé do PDF do pedido de
- * compra, no nível que a pessoa aprovou (ver pedido-compra-pdf-carimbo.ts).
- * Cada envio ou remoção fica no histórico das alçadas.
+ * PNG por pessoa, guardado no banco já tratado (fundo transparente,
+ * recortado rente ao traço -- ver rubricas-tratamento.ts). Entra no
+ * rodapé do PDF do pedido de compra, no nível que a pessoa aprovou (ver
+ * pedido-compra-pdf-carimbo.ts). Cada envio ou remoção fica no histórico
+ * das alçadas.
  */
-
-export const TAMANHO_MAXIMO_RUBRICA = 512 * 1024;
 
 export interface RubricaAprovador {
   usuarioId: string;
@@ -22,26 +24,6 @@ export interface RubricaAprovador {
   temRubrica: boolean;
   atualizadoEm: string | null;
   atualizadoPor: string | null;
-}
-
-/* Recusa o que não serve de rubrica antes de gravar. Devolve as dimensões. */
-export function validarRubricaPng(conteudo: Uint8Array): { largura: number; altura: number } {
-  if (conteudo.length === 0) throw new ValidationError("O arquivo está vazio.");
-  if (conteudo.length > TAMANHO_MAXIMO_RUBRICA) {
-    throw new ValidationError(`A rubrica pode ter no máximo ${TAMANHO_MAXIMO_RUBRICA / 1024} KB.`);
-  }
-
-  const dimensoes = lerDimensoesPng(conteudo);
-  if (!dimensoes) throw new ValidationError("Envie a rubrica em PNG.");
-
-  if (dimensoes.largura < 40 || dimensoes.altura < 15) {
-    throw new ValidationError("A imagem é pequena demais para uma rubrica (mínimo 40 × 15 pixels).");
-  }
-  if (dimensoes.largura > 3000 || dimensoes.altura > 1500) {
-    throw new ValidationError("A imagem é grande demais (máximo 3000 × 1500 pixels). Recorte só a rubrica.");
-  }
-
-  return dimensoes;
 }
 
 /*
@@ -144,14 +126,14 @@ async function nomeDoUsuario(usuarioId: string): Promise<string> {
   return nome;
 }
 
-/* Grava (ou troca) a rubrica de uma pessoa. */
+/* Grava (ou troca) a rubrica de uma pessoa, já tratada. */
 export async function salvarRubrica(
   usuarioId: string,
   conteudo: Uint8Array,
   admin: { id: string; nomeExibicao: string }
 ): Promise<void> {
-  const { largura, altura } = validarRubricaPng(conteudo);
   const nome = await nomeDoUsuario(usuarioId);
+  const { png, largura, altura } = await tratarRubrica(conteudo);
 
   const pool = await getSqlServerPool();
   const transaction = new sql.Transaction(pool);
@@ -160,10 +142,10 @@ export async function salvarRubrica(
   try {
     const gravado = await new sql.Request(transaction)
       .input("usuarioId", sql.UniqueIdentifier, usuarioId)
-      .input("imagem", sql.VarBinary(sql.MAX), Buffer.from(conteudo))
+      .input("imagem", sql.VarBinary(sql.MAX), png)
       .input("largura", sql.Int, largura)
       .input("altura", sql.Int, altura)
-      .input("tamanho", sql.Int, conteudo.length)
+      .input("tamanho", sql.Int, png.length)
       .input("por", sql.NVarChar(200), admin.nomeExibicao)
       .query<{ acao: string }>(`
         MERGE dbo.portal_aprovadores_rubricas WITH (HOLDLOCK) AS alvo
