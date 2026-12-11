@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { DoorOpen } from "lucide-react";
 
+import { Badge } from "@/components/ui/Badge";
 import { Card } from "@/components/ui/Card";
 import { DateInput } from "@/components/ui/DateInput";
 import { Dropdown } from "@/components/ui/Dropdown";
@@ -15,7 +16,8 @@ import { Stack } from "@/components/ui/Stack";
 import { Table, TableBody, TableCell, TableHead, TableHeaderCell, TableRow } from "@/components/ui/Table";
 
 import { listarCatracasAdmin, listarPassagensAdmin } from "../services/catracas-admin.service";
-import type { Catraca, PassagensPaginadas } from "../types/catracas.types";
+import type { Catraca, CategoriaEvento, PassagensPaginadas } from "../types/catracas.types";
+import { CATEGORIAS_EVENTO, categoriaEvento } from "./categorias-evento";
 import styles from "./Catracas.module.css";
 
 function formatarDataHora(valor: string): string {
@@ -31,6 +33,7 @@ export function CatracasPassagens() {
   const [busca, setBusca] = useState("");
   const [de, setDe] = useState("");
   const [ate, setAte] = useState("");
+  const [evento, setEvento] = useState<CategoriaEvento | "sem_descricao" | "">("");
   const [pagina, setPagina] = useState(1);
   const [resultado, setResultado] = useState<PassagensPaginadas | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -56,6 +59,7 @@ export function CatracasPassagens() {
       busca: busca || undefined,
       de: de || undefined,
       ate: ate || undefined,
+      evento: evento || undefined,
       pagina,
     }).then((resposta) => {
       if (cancelado) return;
@@ -65,7 +69,7 @@ export function CatracasPassagens() {
     return () => {
       cancelado = true;
     };
-  }, [catracaId, busca, de, ate, pagina]);
+  }, [catracaId, busca, de, ate, evento, pagina]);
 
   return (
     <Card
@@ -90,6 +94,20 @@ export function CatracasPassagens() {
               ]}
               onValueChange={(valor) => {
                 setCatracaId(valor);
+                setPagina(1);
+              }}
+            />
+          </Field>
+          <Field label="Evento">
+            <Dropdown
+              value={evento}
+              options={[
+                { value: "", label: "Todos" },
+                ...CATEGORIAS_EVENTO.map((categoria) => ({ value: categoria.valor, label: categoria.label })),
+                { value: "sem_descricao", label: "Sem descrição" },
+              ]}
+              onValueChange={(valor) => {
+                setEvento(valor as CategoriaEvento | "sem_descricao" | "");
                 setPagina(1);
               }}
             />
@@ -128,7 +146,7 @@ export function CatracasPassagens() {
                   <TableHeaderCell>Empresa / código</TableHeaderCell>
                   <TableHeaderCell>Cartão</TableHeaderCell>
                   <TableHeaderCell>Catraca</TableHeaderCell>
-                  <TableHeaderCell align="center">Tipo</TableHeaderCell>
+                  <TableHeaderCell>Evento</TableHeaderCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -141,7 +159,16 @@ export function CatracasPassagens() {
                     </TableCell>
                     <TableCell>{passagem.cartao}</TableCell>
                     <TableCell>{passagem.catracaNome}</TableCell>
-                    <TableCell align="center">{passagem.tipo}</TableCell>
+                    <TableCell>
+                      {passagem.eventoDescricao ? (
+                        <Badge variant={categoriaEvento(passagem.eventoCategoria)?.variant ?? "neutral"}>
+                          {passagem.eventoDescricao}
+                        </Badge>
+                      ) : (
+                        <Badge variant="warning">Sem descrição</Badge>
+                      )}
+                      <div className={styles.textoSecundario}>código {String(passagem.tipo).padStart(3, "0")}</div>
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>

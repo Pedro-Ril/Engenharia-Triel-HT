@@ -97,6 +97,9 @@ export interface Passagem {
   codEmpresa: string | null;
   codFuncionario: number | null;
   nome: string | null;
+  /* Do mapa de eventos; null = código ainda sem descrição. */
+  eventoDescricao: string | null;
+  eventoCategoria: CategoriaEvento | null;
 }
 
 export interface PassagensPaginadas {
@@ -104,4 +107,26 @@ export interface PassagensPaginadas {
   totalRegistros: number;
   totalPaginas: number;
   pagina: number;
+}
+
+export type CategoriaEvento = "entrada" | "saida" | "bloqueado" | "funcao" | "outro";
+
+export interface EventoCatraca {
+  codigo: number;
+  descricao: string;
+  categoria: CategoriaEvento;
+  totalPassagens: number;
+  atualizadoEm: string;
+  atualizadoPor: string | null;
+}
+
+export interface CodigoSemDescricao {
+  codigo: number;
+  totalPassagens: number;
+  ultimaEm: string;
+}
+
+export interface MapaEventos {
+  eventos: EventoCatraca[];
+  semDescricao: CodigoSemDescricao[];
 }

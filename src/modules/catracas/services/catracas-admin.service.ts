@@ -1,7 +1,9 @@
 import type {
   Catraca,
   ExecucaoCatraca,
+  CategoriaEvento,
   FuncionarioSiaCatraca,
+  MapaEventos,
   PassagensPaginadas,
   PessoaCatraca,
   ResultadoTesteCatraca,
@@ -106,6 +108,7 @@ export async function listarPassagensAdmin(filtros: {
   busca?: string;
   de?: string;
   ate?: string;
+  evento?: CategoriaEvento | "sem_descricao";
   pagina?: number;
 }): Promise<ApiEnvelope<PassagensPaginadas>> {
   const params = new URLSearchParams();
@@ -113,8 +116,24 @@ export async function listarPassagensAdmin(filtros: {
   if (filtros.busca) params.set("busca", filtros.busca);
   if (filtros.de) params.set("de", filtros.de);
   if (filtros.ate) params.set("ate", filtros.ate);
+  if (filtros.evento) params.set("evento", filtros.evento);
   params.set("pagina", String(filtros.pagina ?? 1));
   return parseResponse(await fetch(`/api/admin/catracas/passagens?${params.toString()}`, { cache: "no-store" }));
+}
+
+export async function listarEventosCatracasAdmin(): Promise<ApiEnvelope<MapaEventos>> {
+  return parseResponse(await fetch("/api/admin/catracas/eventos", { cache: "no-store" }));
+}
+
+export async function salvarEventoCatracaAdmin(
+  codigo: number,
+  dados: { descricao: string; categoria: CategoriaEvento }
+): Promise<ApiEnvelope<void>> {
+  return parseResponse(await enviarJson(`/api/admin/catracas/eventos/${codigo}`, "PUT", dados));
+}
+
+export async function excluirEventoCatracaAdmin(codigo: number): Promise<ApiEnvelope<void>> {
+  return parseResponse(await enviarJson(`/api/admin/catracas/eventos/${codigo}`, "DELETE"));
 }
 
 /* Empresas do portal (o código é o FUN_CODEMP do SIA). */

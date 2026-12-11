@@ -617,6 +617,9 @@ export interface Passagem {
   codEmpresa: string | null;
   codFuncionario: number | null;
   nome: string | null;
+  /* Do mapa de eventos; null = código ainda sem descrição. */
+  eventoDescricao: string | null;
+  eventoCategoria: CategoriaEvento | null;
 }
 
 export interface PassagensPaginadas {
@@ -633,6 +636,8 @@ export async function listarPassagens(filtros: {
   busca?: string;
   de?: string | null;
   ate?: string | null;
+  /* Categoria do evento, ou "sem_descricao" para códigos fora do mapa. */
+  evento?: CategoriaEvento | "sem_descricao" | null;
   pagina?: number;
 }): Promise<PassagensPaginadas> {
   const busca = filtros.busca?.trim() ?? "";
@@ -643,6 +648,7 @@ export async function listarPassagens(filtros: {
     if (busca) request.input("busca", sql.NVarChar(160), `%${busca}%`);
     if (filtros.de) request.input("de", sql.Date, filtros.de);
     if (filtros.ate) request.input("ate", sql.Date, filtros.ate);
+    if (filtros.evento && filtros.evento !== "sem_descricao") request.input("evento", sql.NVarChar(20), filtros.evento);
     return request;
   };
 
@@ -650,13 +656,16 @@ export async function listarPassagens(filtros: {
   if (busca) condicoes.push("(p.[nome] LIKE @busca OR p.[cartao] LIKE @busca)");
   if (filtros.de) condicoes.push("p.[data_hora] >= @de");
   if (filtros.ate) condicoes.push("p.[data_hora] < DATEADD(DAY, 1, CAST(@ate AS DATETIME2))");
+  if (filtros.evento === "sem_descricao") condicoes.push("ev.[codigo] IS NULL");
+  else if (filtros.evento) condicoes.push("ev.[categoria] = @evento");
   const where = condicoes.length ? `WHERE ${condicoes.join(" AND ")}` : "";
 
   const pool = await getSqlServerPool();
   const total =
     (
       await aplicar(pool.request()).query<{ total: number }>(
-        `SELECT COUNT(*) AS [total] FROM dbo.portal_catracas_passagens p ${where};`
+        `SELECT COUNT(*) AS [total] FROM dbo.portal_catracas_passagens p
+         LEFT JOIN dbo.portal_catracas_eventos ev ON ev.[codigo] = p.[tipo] ${where};`
       )
     ).recordset[0]?.total ?? 0;
 
@@ -676,12 +685,16 @@ export async function listarPassagens(filtros: {
       cod_empresa: string | null;
       cod_funcionario: number | null;
       nome: string | null;
+      evento_descricao: string | null;
+      evento_categoria: CategoriaEvento | null;
     }>(`
       SELECT p.[id], CONVERT(VARCHAR(36), p.[catraca_id]) AS [catraca_id], c.[nome] AS [catraca_nome],
         p.[tipo], CONVERT(VARCHAR(19), p.[data_hora], 126) AS [data_hora], p.[cartao],
-        p.[cod_empresa], p.[cod_funcionario], p.[nome]
+        p.[cod_empresa], p.[cod_funcionario], p.[nome],
+        ev.[descricao] AS [evento_descricao], ev.[categoria] AS [evento_categoria]
       FROM dbo.portal_catracas_passagens p
       JOIN dbo.portal_catracas c ON c.[id] = p.[catraca_id]
+      LEFT JOIN dbo.portal_catracas_eventos ev ON ev.[codigo] = p.[tipo]
       ${where}
       ORDER BY p.[data_hora] DESC, p.[id] DESC
       OFFSET @offset ROWS FETCH NEXT @porPagina ROWS ONLY;
@@ -698,9 +711,126 @@ export async function listarPassagens(filtros: {
       codEmpresa: row.cod_empresa,
       codFuncionario: row.cod_funcionario,
       nome: row.nome,
+      eventoDescricao: row.evento_descricao,
+      eventoCategoria: row.evento_categoria,
     })),
     totalRegistros: total,
     totalPaginas,
     pagina,
   };
+}
+
+/* ==================== Eventos (significado do tipo do bilhete) ==================== */
+
+export type CategoriaEvento = "entrada" | "saida" | "bloqueado" | "funcao" | "outro";
+
+export const CATEGORIAS_EVENTO: CategoriaEvento[] = ["entrada", "saida", "bloqueado", "funcao", "outro"];
+
+export interface EventoCatraca {
+  codigo: number;
+  descricao: string;
+  categoria: CategoriaEvento;
+  totalPassagens: number;
+  atualizadoEm: string;
+  atualizadoPor: string | null;
+}
+
+/* Código que já apareceu nas passagens e ainda não tem descrição. */
+export interface CodigoSemDescricao {
+  codigo: number;
+  totalPassagens: number;
+  ultimaEm: string;
+}
+
+export async function listarEventos(): Promise<{ eventos: EventoCatraca[]; semDescricao: CodigoSemDescricao[] }> {
+  const pool = await getSqlServerPool();
+  const result = await pool.request().query(`
+    SELECT ev.[codigo], ev.[descricao], ev.[categoria],
+      (SELECT COUNT(*) FROM dbo.portal_catracas_passagens p WHERE p.[tipo] = ev.[codigo]) AS [total_passagens],
+      CONVERT(VARCHAR(33), ev.[atualizado_em], 126) AS [atualizado_em], ev.[atualizado_por]
+    FROM dbo.portal_catracas_eventos ev
+    ORDER BY ev.[codigo];
+
+    SELECT p.[tipo] AS [codigo], COUNT(*) AS [total_passagens],
+      CONVERT(VARCHAR(19), MAX(p.[data_hora]), 126) AS [ultima_em]
+    FROM dbo.portal_catracas_passagens p
+    WHERE NOT EXISTS (SELECT 1 FROM dbo.portal_catracas_eventos ev WHERE ev.[codigo] = p.[tipo])
+    GROUP BY p.[tipo]
+    ORDER BY p.[tipo];
+  `);
+
+  const [eventos, semDescricao] = result.recordsets as unknown as [
+    {
+      codigo: number;
+      descricao: string;
+      categoria: CategoriaEvento;
+      total_passagens: number;
+      atualizado_em: string;
+      atualizado_por: string | null;
+    }[],
+    { codigo: number; total_passagens: number; ultima_em: string }[],
+  ];
+
+  return {
+    eventos: eventos.map((row) => ({
+      codigo: row.codigo,
+      descricao: row.descricao,
+      categoria: row.categoria,
+      totalPassagens: row.total_passagens,
+      atualizadoEm: row.atualizado_em,
+      atualizadoPor: row.atualizado_por,
+    })),
+    semDescricao: semDescricao.map((row) => ({
+      codigo: row.codigo,
+      totalPassagens: row.total_passagens,
+      ultimaEm: row.ultima_em,
+    })),
+  };
+}
+
+function validarCodigoEvento(codigo: number): number {
+  if (!Number.isInteger(codigo) || codigo < 0 || codigo > 255) {
+    throw new ValidationError("O código do evento vai de 0 a 255.");
+  }
+  return codigo;
+}
+
+/* Cria ou altera a descrição de um código. */
+export async function salvarEvento(params: {
+  codigo: number;
+  descricao: string;
+  categoria: string;
+  atualizadoPor: string;
+}): Promise<void> {
+  const codigo = validarCodigoEvento(params.codigo);
+  if (!CATEGORIAS_EVENTO.includes(params.categoria as CategoriaEvento)) {
+    throw new ValidationError("Categoria de evento inválida.");
+  }
+
+  const pool = await getSqlServerPool();
+  await pool
+    .request()
+    .input("codigo", sql.SmallInt, codigo)
+    .input("descricao", sql.NVarChar(100), params.descricao)
+    .input("categoria", sql.NVarChar(20), params.categoria)
+    .input("atualizadoPor", sql.NVarChar(150), params.atualizadoPor)
+    .query(`
+      MERGE INTO dbo.portal_catracas_eventos AS destino
+      USING (SELECT @codigo AS [codigo]) AS origem ON destino.[codigo] = origem.[codigo]
+      WHEN MATCHED THEN UPDATE SET
+        [descricao] = @descricao, [categoria] = @categoria,
+        [atualizado_em] = SYSDATETIME(), [atualizado_por] = @atualizadoPor
+      WHEN NOT MATCHED THEN
+        INSERT ([codigo], [descricao], [categoria], [atualizado_por])
+        VALUES (@codigo, @descricao, @categoria, @atualizadoPor);
+    `);
+}
+
+/* Só tira a descrição: as passagens com esse código continuam, e ele volta a aparecer como "sem descrição". */
+export async function excluirEvento(codigo: number): Promise<void> {
+  const pool = await getSqlServerPool();
+  await pool
+    .request()
+    .input("codigo", sql.SmallInt, validarCodigoEvento(codigo))
+    .query(`DELETE FROM dbo.portal_catracas_eventos WHERE [codigo] = @codigo;`);
 }

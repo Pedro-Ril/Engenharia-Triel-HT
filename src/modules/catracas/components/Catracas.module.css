@@ -31,7 +31,7 @@
 
 .filtros {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) minmax(180px, 220px) 160px 160px;
+  grid-template-columns: minmax(200px, 1fr) minmax(170px, 210px) minmax(150px, 180px) 150px 150px;
   gap: 12px;
   align-items: end;
 }

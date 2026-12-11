@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { requireAdminApi } from "@/lib/auth/autorizacao";
-import { listarPassagens } from "@/lib/catracas/catracas";
+import { CATEGORIAS_EVENTO, listarPassagens, type CategoriaEvento } from "@/lib/catracas/catracas";
 import { comMetricasApi } from "@/lib/monitoramento/metricas";
 
 export const runtime = "nodejs";
@@ -18,6 +18,7 @@ async function handleGET(request: Request) {
   const catracaId = params.get("catracaId");
   const de = params.get("de");
   const ate = params.get("ate");
+  const evento = params.get("evento");
 
   try {
     const resultado = await listarPassagens({
@@ -25,6 +26,10 @@ async function handleGET(request: Request) {
       busca: (params.get("busca") ?? "").slice(0, 150),
       de: de && DATA.test(de) ? de : null,
       ate: ate && DATA.test(ate) ? ate : null,
+      evento:
+        evento === "sem_descricao" || CATEGORIAS_EVENTO.includes(evento as CategoriaEvento)
+          ? (evento as CategoriaEvento | "sem_descricao")
+          : null,
       pagina: Number(params.get("pagina")) || 1,
     });
     return NextResponse.json({ ok: true, data: resultado });
