@@ -31,12 +31,12 @@ import {
   excluirCatracaAdmin,
   listarCatracasAdmin,
   listarEmpresasParaCatraca,
-  listarPessoasCatracaAdmin,
   sincronizarCatracaAdmin,
   testarConexaoCatracaAdmin,
 } from "../services/catracas-admin.service";
-import type { Catraca, PessoaCatraca, ResultadoTesteCatraca } from "../types/catracas.types";
+import type { Catraca, ResultadoTesteCatraca } from "../types/catracas.types";
 import styles from "./Catracas.module.css";
+import { CatracasPessoas } from "./CatracasPessoas";
 import { CatracasSincronizarPessoas } from "./CatracasSincronizarPessoas";
 
 interface CatracasCadastroProps {
@@ -79,7 +79,6 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
 
   const [pessoasDe, setPessoasDe] = useState<Catraca | null>(null);
   const [escolherPessoasDe, setEscolherPessoasDe] = useState<Catraca | null>(null);
-  const [pessoas, setPessoas] = useState<PessoaCatraca[] | null>(null);
 
   const carregar = useCallback(async () => {
     const resposta = await listarCatracasAdmin();
@@ -247,11 +246,8 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
     setExcluindo(null);
   }
 
-  async function abrirPessoas(catraca: Catraca) {
+  function abrirPessoas(catraca: Catraca) {
     setPessoasDe(catraca);
-    setPessoas(null);
-    const resposta = await listarPessoasCatracaAdmin(catraca.id);
-    setPessoas(resposta.ok && resposta.data ? resposta.data : []);
   }
 
   const podeSalvar =
@@ -513,44 +509,14 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
         </Stack>
       </Modal>
 
-      <Modal
-        open={Boolean(pessoasDe)}
-        size="large"
-        title={pessoasDe ? `Pessoas em "${pessoasDe.nome}"` : ""}
-        description="Cartões que a integração enviou para esta catraca (cadastros feitos à mão na catraca não aparecem)."
-        onClose={() => setPessoasDe(null)}
-      >
-        {pessoas === null ? (
-          <Loader label="Carregando..." />
-        ) : pessoas.length === 0 ? (
-          <EmptyState icon={<Users size={28} />} title="Nenhuma pessoa enviada ainda" />
-        ) : (
-          <Table minWidth={640}>
-            <TableHead>
-              <TableRow>
-                <TableHeaderCell>Nome</TableHeaderCell>
-                <TableHeaderCell>Empresa / código</TableHeaderCell>
-                <TableHeaderCell>Cartão</TableHeaderCell>
-                <TableHeaderCell align="center">Digitais</TableHeaderCell>
-                <TableHeaderCell>Enviado em</TableHeaderCell>
-              </TableRow>
-            </TableHead>
-            <TableBody>
-              {pessoas.map((pessoa) => (
-                <TableRow key={pessoa.cartao}>
-                  <TableCell>{pessoa.nome}</TableCell>
-                  <TableCell>
-                    {pessoa.codEmpresa} / {pessoa.codFuncionario}
-                  </TableCell>
-                  <TableCell>{pessoa.cartao}</TableCell>
-                  <TableCell align="center">{pessoa.qtdDigitais}</TableCell>
-                  <TableCell>{formatarData(pessoa.sincronizadoEm)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        )}
-      </Modal>
+      {pessoasDe && (
+        <CatracasPessoas
+          catraca={pessoasDe}
+          nomeEmpresa={nomeEmpresa}
+          onClose={() => setPessoasDe(null)}
+          onFeedback={onFeedback}
+        />
+      )}
 
       {escolherPessoasDe && (
         <CatracasSincronizarPessoas

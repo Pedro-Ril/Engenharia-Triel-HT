@@ -108,6 +108,13 @@ export interface Passagem {
   eventoCategoria: CategoriaEvento | null;
 }
 
+/* Todas as passagens do filtro (até o teto), para exportar. */
+export interface PassagensExportacao {
+  itens: Passagem[];
+  total: number;
+  truncado: boolean;
+}
+
 export interface PassagensPaginadas {
   itens: Passagem[];
   totalRegistros: number;

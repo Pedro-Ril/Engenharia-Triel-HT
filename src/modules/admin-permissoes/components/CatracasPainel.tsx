@@ -39,7 +39,7 @@ export function CatracasPainel({ onFeedback }: CatracasPainelProps) {
 
       {aba === "catracas" && <CatracasCadastro onFeedback={onFeedback} />}
       {aba === "historico" && <CatracasHistorico />}
-      {aba === "passagens" && <CatracasPassagens />}
+      {aba === "passagens" && <CatracasPassagens onFeedback={onFeedback} />}
       {aba === "eventos" && <CatracasEventos onFeedback={onFeedback} />}
     </Stack>
   );

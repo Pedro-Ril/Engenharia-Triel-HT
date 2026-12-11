@@ -4,6 +4,7 @@ import type {
   CategoriaEvento,
   FuncionarioSiaCatraca,
   MapaEventos,
+  PassagensExportacao,
   PassagensPaginadas,
   PessoaCatraca,
   ResultadoTesteCatraca,
@@ -140,6 +141,23 @@ export async function salvarEventoCatracaAdmin(
 
 export async function excluirEventoCatracaAdmin(codigo: number): Promise<ApiEnvelope<void>> {
   return parseResponse(await enviarJson(`/api/admin/catracas/eventos/${codigo}`, "DELETE"));
+}
+
+/* Mesmos filtros da lista, sem paginação (até o teto do servidor), para o PDF/Excel. */
+export async function listarPassagensExportacaoAdmin(filtros: {
+  catracaId?: string;
+  busca?: string;
+  de?: string;
+  ate?: string;
+  evento?: CategoriaEvento | "sem_descricao";
+}): Promise<ApiEnvelope<PassagensExportacao>> {
+  const params = new URLSearchParams({ exportar: "1" });
+  if (filtros.catracaId) params.set("catracaId", filtros.catracaId);
+  if (filtros.busca) params.set("busca", filtros.busca);
+  if (filtros.de) params.set("de", filtros.de);
+  if (filtros.ate) params.set("ate", filtros.ate);
+  if (filtros.evento) params.set("evento", filtros.evento);
+  return parseResponse(await fetch(`/api/admin/catracas/passagens?${params.toString()}`, { cache: "no-store" }));
 }
 
 /* Empresas do portal (o código é o FUN_CODEMP do SIA). */

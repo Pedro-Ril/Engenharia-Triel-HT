@@ -685,26 +685,19 @@ export interface PassagensPaginadas {
 
 const PASSAGENS_POR_PAGINA = 50;
 
-export async function listarPassagens(filtros: {
+export interface FiltrosPassagens {
   catracaId?: string | null;
   busca?: string;
   de?: string | null;
   ate?: string | null;
   /* Categoria do evento, ou "sem_descricao" para códigos fora do mapa. */
   evento?: CategoriaEvento | "sem_descricao" | null;
-  pagina?: number;
-}): Promise<PassagensPaginadas> {
+}
+
+/* WHERE e parâmetros comuns à lista paginada e à exportação. */
+function filtroPassagens(filtros: FiltrosPassagens) {
   const busca = filtros.busca?.trim() ?? "";
   const condicoes: string[] = [];
-
-  const aplicar = (request: sql.Request): sql.Request => {
-    if (filtros.catracaId) request.input("catracaId", sql.UniqueIdentifier, filtros.catracaId);
-    if (busca) request.input("busca", sql.NVarChar(160), `%${busca}%`);
-    if (filtros.de) request.input("de", sql.Date, filtros.de);
-    if (filtros.ate) request.input("ate", sql.Date, filtros.ate);
-    if (filtros.evento && filtros.evento !== "sem_descricao") request.input("evento", sql.NVarChar(20), filtros.evento);
-    return request;
-  };
 
   if (filtros.catracaId) condicoes.push("p.[catraca_id] = @catracaId");
   if (busca) condicoes.push("(p.[nome] LIKE @busca OR p.[cartao] LIKE @busca)");
@@ -712,7 +705,62 @@ export async function listarPassagens(filtros: {
   if (filtros.ate) condicoes.push("p.[data_hora] < DATEADD(DAY, 1, CAST(@ate AS DATETIME2))");
   if (filtros.evento === "sem_descricao") condicoes.push("ev.[codigo] IS NULL");
   else if (filtros.evento) condicoes.push("ev.[categoria] = @evento");
-  const where = condicoes.length ? `WHERE ${condicoes.join(" AND ")}` : "";
+
+  return {
+    where: condicoes.length ? `WHERE ${condicoes.join(" AND ")}` : "",
+    aplicar: (request: sql.Request): sql.Request => {
+      if (filtros.catracaId) request.input("catracaId", sql.UniqueIdentifier, filtros.catracaId);
+      if (busca) request.input("busca", sql.NVarChar(160), `%${busca}%`);
+      if (filtros.de) request.input("de", sql.Date, filtros.de);
+      if (filtros.ate) request.input("ate", sql.Date, filtros.ate);
+      if (filtros.evento && filtros.evento !== "sem_descricao") request.input("evento", sql.NVarChar(20), filtros.evento);
+      return request;
+    },
+  };
+}
+
+interface PassagemRow {
+  id: number;
+  catraca_id: string;
+  catraca_nome: string;
+  tipo: number;
+  data_hora: string;
+  cartao: string;
+  cod_empresa: string | null;
+  cod_funcionario: number | null;
+  nome: string | null;
+  evento_descricao: string | null;
+  evento_categoria: CategoriaEvento | null;
+}
+
+const SELECT_PASSAGEM = `
+  SELECT p.[id], CONVERT(VARCHAR(36), p.[catraca_id]) AS [catraca_id], c.[nome] AS [catraca_nome],
+    p.[tipo], CONVERT(VARCHAR(19), p.[data_hora], 126) AS [data_hora], p.[cartao],
+    p.[cod_empresa], p.[cod_funcionario], p.[nome],
+    ev.[descricao] AS [evento_descricao], ev.[categoria] AS [evento_categoria]
+  FROM dbo.portal_catracas_passagens p
+  JOIN dbo.portal_catracas c ON c.[id] = p.[catraca_id]
+  LEFT JOIN dbo.portal_catracas_eventos ev ON ev.[codigo] = p.[tipo]
+`;
+
+function mapPassagem(row: PassagemRow): Passagem {
+  return {
+    id: Number(row.id),
+    catracaId: row.catraca_id,
+    catracaNome: row.catraca_nome,
+    tipo: row.tipo,
+    dataHora: row.data_hora,
+    cartao: row.cartao,
+    codEmpresa: row.cod_empresa,
+    codFuncionario: row.cod_funcionario,
+    nome: row.nome,
+    eventoDescricao: row.evento_descricao,
+    eventoCategoria: row.evento_categoria,
+  };
+}
+
+export async function listarPassagens(filtros: FiltrosPassagens & { pagina?: number }): Promise<PassagensPaginadas> {
+  const { where, aplicar } = filtroPassagens(filtros);
 
   const pool = await getSqlServerPool();
   const total =
@@ -729,49 +777,48 @@ export async function listarPassagens(filtros: {
   const result = await aplicar(pool.request())
     .input("offset", sql.Int, (pagina - 1) * PASSAGENS_POR_PAGINA)
     .input("porPagina", sql.Int, PASSAGENS_POR_PAGINA)
-    .query<{
-      id: number;
-      catraca_id: string;
-      catraca_nome: string;
-      tipo: number;
-      data_hora: string;
-      cartao: string;
-      cod_empresa: string | null;
-      cod_funcionario: number | null;
-      nome: string | null;
-      evento_descricao: string | null;
-      evento_categoria: CategoriaEvento | null;
-    }>(`
-      SELECT p.[id], CONVERT(VARCHAR(36), p.[catraca_id]) AS [catraca_id], c.[nome] AS [catraca_nome],
-        p.[tipo], CONVERT(VARCHAR(19), p.[data_hora], 126) AS [data_hora], p.[cartao],
-        p.[cod_empresa], p.[cod_funcionario], p.[nome],
-        ev.[descricao] AS [evento_descricao], ev.[categoria] AS [evento_categoria]
-      FROM dbo.portal_catracas_passagens p
-      JOIN dbo.portal_catracas c ON c.[id] = p.[catraca_id]
-      LEFT JOIN dbo.portal_catracas_eventos ev ON ev.[codigo] = p.[tipo]
+    .query<PassagemRow>(`
+      ${SELECT_PASSAGEM}
       ${where}
       ORDER BY p.[data_hora] DESC, p.[id] DESC
       OFFSET @offset ROWS FETCH NEXT @porPagina ROWS ONLY;
     `);
 
   return {
-    itens: result.recordset.map((row) => ({
-      id: Number(row.id),
-      catracaId: row.catraca_id,
-      catracaNome: row.catraca_nome,
-      tipo: row.tipo,
-      dataHora: row.data_hora,
-      cartao: row.cartao,
-      codEmpresa: row.cod_empresa,
-      codFuncionario: row.cod_funcionario,
-      nome: row.nome,
-      eventoDescricao: row.evento_descricao,
-      eventoCategoria: row.evento_categoria,
-    })),
+    itens: result.recordset.map(mapPassagem),
     totalRegistros: total,
     totalPaginas,
     pagina,
   };
+}
+
+/* Teto da exportação (PDF/Excel gerados no navegador). */
+export const LIMITE_EXPORTACAO_PASSAGENS = 20000;
+
+/* Todas as passagens do filtro (até o teto), para o relatório. `truncado` = havia mais que o teto. */
+export async function listarPassagensExportacao(
+  filtros: FiltrosPassagens
+): Promise<{ itens: Passagem[]; total: number; truncado: boolean }> {
+  const { where, aplicar } = filtroPassagens(filtros);
+  const pool = await getSqlServerPool();
+
+  const total =
+    (
+      await aplicar(pool.request()).query<{ total: number }>(
+        `SELECT COUNT(*) AS [total] FROM dbo.portal_catracas_passagens p
+         LEFT JOIN dbo.portal_catracas_eventos ev ON ev.[codigo] = p.[tipo] ${where};`
+      )
+    ).recordset[0]?.total ?? 0;
+
+  const result = await aplicar(pool.request())
+    .input("limite", sql.Int, LIMITE_EXPORTACAO_PASSAGENS)
+    .query<PassagemRow>(`
+      ${SELECT_PASSAGEM.replace("SELECT p.[id]", "SELECT TOP (@limite) p.[id]")}
+      ${where}
+      ORDER BY p.[data_hora] DESC, p.[id] DESC;
+    `);
+
+  return { itens: result.recordset.map(mapPassagem), total, truncado: total > LIMITE_EXPORTACAO_PASSAGENS };
 }
 
 /* ==================== Eventos (significado do tipo do bilhete) ==================== */

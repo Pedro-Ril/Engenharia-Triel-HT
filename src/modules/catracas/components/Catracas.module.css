@@ -46,3 +46,16 @@
   color: var(--text-muted);
   font-size: 12px;
 }
+
+.filtrosPessoas {
+  flex-wrap: wrap;
+}
+
+.filtrosPessoas > :first-child {
+  flex: 1 1 240px;
+}
+
+.filtrosPessoas > :nth-child(2),
+.filtrosPessoas > :nth-child(3) {
+  flex: 0 1 200px;
+}
