@@ -11,7 +11,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Field } from "@/components/ui/Field";
 import { FormGrid } from "@/components/ui/FormGrid";
-import { IconButton } from "@/components/ui/IconButton";
+import { DropdownMenu } from "@/components/ui/DropdownMenu";
 import { Input } from "@/components/ui/Input";
 import { Loader } from "@/components/ui/Loader";
 import { Modal } from "@/components/ui/Modal";
@@ -285,7 +285,7 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
                   <TableHeaderCell>Na catraca</TableHeaderCell>
                   <TableHeaderCell>Última sincronização</TableHeaderCell>
                   <TableHeaderCell align="center">Ativa</TableHeaderCell>
-                  <TableHeaderCell align="center"> </TableHeaderCell>
+                  <TableHeaderCell align="center">Ações</TableHeaderCell>
                 </TableRow>
               </TableHead>
               <TableBody>
@@ -343,65 +343,64 @@ export function CatracasCadastro({ onFeedback }: CatracasCadastroProps) {
                       </div>
                     </TableCell>
                     <TableCell align="center">
-                      <Stack direction="row" gap={6} justify="center">
-                        {catraca.emAndamento ? (
-                          <IconButton
-                            size="small"
-                            variant="danger"
-                            icon={<Square size={13} />}
-                            label="Cancelar sincronização"
-                            loading={acaoId === catraca.id}
-                            onClick={() => cancelar(catraca)}
-                          />
-                        ) : (
-                          <IconButton
-                            size="small"
-                            variant="neutral"
-                            icon={<RefreshCw size={13} />}
-                            label="Sincronizar agora"
-                            loading={acaoId === catraca.id}
-                            onClick={() => setSincronizando(catraca)}
-                          />
-                        )}
-                        <IconButton
-                          size="small"
-                          variant="neutral"
-                          icon={<Download size={13} />}
-                          label="Coletar só as passagens agora"
-                          disabled={catraca.emAndamento}
-                          loading={coletandoId === catraca.id}
-                          onClick={() => coletarPassagens(catraca)}
+                      <div className={styles.centro}>
+                        <DropdownMenu
+                          label={`Ações da catraca ${catraca.nome}`}
+                          items={[
+                            catraca.emAndamento
+                              ? {
+                                  value: "cancelar",
+                                  label: acaoId === catraca.id ? "Cancelando..." : "Cancelar sincronização",
+                                  icon: <Square size={15} />,
+                                  danger: true,
+                                  disabled: acaoId === catraca.id,
+                                  onSelect: () => cancelar(catraca),
+                                }
+                              : {
+                                  value: "sincronizar",
+                                  label: acaoId === catraca.id ? "Iniciando..." : "Sincronizar agora",
+                                  icon: <RefreshCw size={15} />,
+                                  disabled: acaoId === catraca.id,
+                                  onSelect: () => setSincronizando(catraca),
+                                },
+                            {
+                              value: "passagens",
+                              label: coletandoId === catraca.id ? "Coletando passagens..." : "Coletar só as passagens agora",
+                              icon: <Download size={15} />,
+                              disabled: catraca.emAndamento || coletandoId === catraca.id,
+                              onSelect: () => coletarPassagens(catraca),
+                            },
+                            {
+                              value: "escolhidas",
+                              label: "Sincronizar pessoas escolhidas",
+                              icon: <UserCheck size={15} />,
+                              disabled: catraca.emAndamento,
+                              onSelect: () => setEscolherPessoasDe(catraca),
+                            },
+                            {
+                              value: "pessoas",
+                              label: "Pessoas na catraca",
+                              icon: <Users size={15} />,
+                              separatorBefore: true,
+                              onSelect: () => abrirPessoas(catraca),
+                            },
+                            {
+                              value: "editar",
+                              label: "Editar catraca",
+                              icon: <Pencil size={15} />,
+                              onSelect: () => abrirEdicao(catraca),
+                            },
+                            {
+                              value: "excluir",
+                              label: "Excluir catraca",
+                              icon: <Trash2 size={15} />,
+                              danger: true,
+                              separatorBefore: true,
+                              onSelect: () => setExcluindo(catraca),
+                            },
+                          ]}
                         />
-                        <IconButton
-                          size="small"
-                          variant="neutral"
-                          icon={<UserCheck size={13} />}
-                          label="Sincronizar pessoas escolhidas"
-                          disabled={catraca.emAndamento}
-                          onClick={() => setEscolherPessoasDe(catraca)}
-                        />
-                        <IconButton
-                          size="small"
-                          variant="neutral"
-                          icon={<Users size={13} />}
-                          label="Pessoas na catraca"
-                          onClick={() => abrirPessoas(catraca)}
-                        />
-                        <IconButton
-                          size="small"
-                          variant="neutral"
-                          icon={<Pencil size={13} />}
-                          label="Editar catraca"
-                          onClick={() => abrirEdicao(catraca)}
-                        />
-                        <IconButton
-                          size="small"
-                          variant="danger"
-                          icon={<Trash2 size={13} />}
-                          label="Excluir catraca"
-                          onClick={() => setExcluindo(catraca)}
-                        />
-                      </Stack>
+                      </div>
                     </TableCell>
                   </TableRow>
                 ))}

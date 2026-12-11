@@ -41,8 +41,19 @@ export interface InfoCatraca {
   digitosCartao: number;
 }
 
+/* Esperas antes de repetir um GET cuja conexão caiu (ver requisicao). */
+const ESPERAS_RECONEXAO_MS = [500, 1_500, 3_000];
+
 function esperar(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/* Motivo curto da falha de rede ("tempo esgotado", "ECONNRESET"...), para o aviso dizer o que houve. */
+function causaFalha(error: unknown): string {
+  if (!(error instanceof Error)) return "erro desconhecido";
+  if (error.name === "TimeoutError") return "tempo esgotado";
+  const causa = error.cause as { code?: string; message?: string } | undefined;
+  return causa?.code ?? causa?.message ?? error.message;
 }
 
 export class ClienteCatracaTopdata {
@@ -74,8 +85,8 @@ export class ClienteCatracaTopdata {
         signal: AbortSignal.timeout(TIMEOUT_MS),
         cache: "no-store",
       });
-    } catch {
-      throw new ErroCatraca(`A catraca (${this.base}) não respondeu.`);
+    } catch (error) {
+      throw new ErroCatraca(`A catraca (${this.base}) não respondeu (${causaFalha(error)}).`);
     }
 
     if (resposta.status === 401) {
@@ -102,18 +113,32 @@ export class ClienteCatracaTopdata {
 
     const headers: Record<string, string> = { Authorization: `Bearer ${this.token}` };
     if (opcoes.tipo) headers["Content-Type"] = opcoes.tipo;
+    const metodo = opcoes.metodo ?? "GET";
 
-    let resposta: Response;
-    try {
-      resposta = await fetch(`${this.base}${caminho}`, {
-        method: opcoes.metodo ?? "GET",
-        headers,
-        body: opcoes.corpo,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-        cache: "no-store",
-      });
-    } catch {
-      throw new ErroCatraca(`A catraca não respondeu em ${caminho}.`);
+    let resposta: Response | null = null;
+    for (let tentativa = 0; !resposta; tentativa++) {
+      try {
+        resposta = await fetch(`${this.base}${caminho}`, {
+          method: metodo,
+          headers,
+          body: opcoes.corpo,
+          signal: AbortSignal.timeout(TIMEOUT_MS),
+          cache: "no-store",
+        });
+      } catch (error) {
+        /*
+         * Logo depois de gravar uma digital a catraca às vezes derruba a
+         * conexão seguinte na hora (visto no /biometriale; um instante depois
+         * a mesma leitura funciona). GET aqui é leitura ou só dispara uma
+         * leitura, então repete; tempo esgotado não repete (catraca fora do ar).
+         */
+        const esgotouTempo = error instanceof Error && error.name === "TimeoutError";
+        if (metodo === "GET" && !esgotouTempo && tentativa < ESPERAS_RECONEXAO_MS.length) {
+          await esperar(ESPERAS_RECONEXAO_MS[tentativa]);
+          continue;
+        }
+        throw new ErroCatraca(`A catraca não respondeu em ${caminho} (${causaFalha(error)})`);
+      }
     }
 
     if (resposta.status === 401 && tentarLogin) {

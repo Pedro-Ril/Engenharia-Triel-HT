@@ -153,7 +153,12 @@ async function sincronizarCadastro(
           if (comBiometria.has(colaborador.cartao)) await cliente.excluirBiometria(colaborador.cartao);
           await cliente.enviarBiometria(registro);
 
-          const lido = await cliente.lerBiometria(colaborador.cartao);
+          let lido = await cliente.lerBiometria(colaborador.cartao);
+          if (!lido || !lido.equals(registro)) {
+            /* Já vimos a leitura logo após gravar vir errada e a seguinte vir certa: confere mais uma vez. */
+            await new Promise((resolve) => setTimeout(resolve, 1_000));
+            lido = await cliente.lerBiometria(colaborador.cartao);
+          }
           if (!lido || !lido.equals(registro)) {
             throw new ErroCatraca("a digital gravada na catraca não confere com a enviada");
           }
